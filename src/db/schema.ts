@@ -1,0 +1,190 @@
+// Espelho tipado de db/migrations/*.sql. As migrations SQL são a fonte da
+// verdade (a exclusion constraint anti-reserva-dupla não é expressável aqui).
+import {
+  bigserial,
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  real,
+  smallint,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+const id = () => uuid("id").primaryKey().defaultRandom();
+const orgId = () => uuid("organization_id").notNull();
+
+export const organizations = pgTable("organizations", {
+  id: id(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull(),
+  timezone: text("timezone").notNull().default("America/Sao_Paulo"),
+  sendFromHour: smallint("send_from_hour").notNull().default(8),
+  sendUntilHour: smallint("send_until_hour").notNull().default(21),
+  openHour: smallint("open_hour").notNull().default(9),
+  closeHour: smallint("close_hour").notNull().default(20),
+  workDays: smallint("work_days").array().notNull(),
+  whatsappPhoneNumberId: text("whatsapp_phone_number_id"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export type Organization = typeof organizations.$inferSelect;
+
+export const barbers = pgTable("barbers", {
+  id: id(),
+  organizationId: orgId(),
+  name: text("name").notNull(),
+  phone: text("phone"),
+  active: boolean("active").notNull().default(true),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const users = pgTable("users", {
+  id: id(),
+  organizationId: orgId(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role", { enum: ["owner", "barber"] }).notNull().default("owner"),
+  barberId: uuid("barber_id"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const sessions = pgTable("sessions", {
+  id: text("id").primaryKey(),
+  userId: uuid("user_id").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const services = pgTable("services", {
+  id: id(),
+  organizationId: orgId(),
+  name: text("name").notNull(),
+  durationMin: integer("duration_min").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const customers = pgTable("customers", {
+  id: id(),
+  organizationId: orgId(),
+  name: text("name").notNull(),
+  phone: text("phone").notNull(),
+  optedIn: boolean("opted_in").notNull().default(false),
+  optedInAt: ts("opted_in_at"),
+  optedOutAt: ts("opted_out_at"),
+  notes: text("notes"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export type AppointmentStatus = "scheduled" | "confirmed" | "completed" | "cancelled" | "no_show";
+export type RecoveryKind = "reactivation" | "advance";
+
+export const appointments = pgTable("appointments", {
+  id: id(),
+  organizationId: orgId(),
+  barberId: uuid("barber_id").notNull(),
+  customerId: uuid("customer_id"),
+  serviceId: uuid("service_id").notNull(),
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  status: text("status").$type<AppointmentStatus>().notNull().default("scheduled"),
+  priceCents: integer("price_cents").notNull(),
+  source: text("source").$type<"manual" | "recovery" | "waitlist">().notNull().default("manual"),
+  campaignId: uuid("campaign_id"),
+  recoveryKind: text("recovery_kind").$type<RecoveryKind>(),
+  confirmationRequestedAt: ts("confirmation_requested_at"),
+  confirmedAt: ts("confirmed_at"),
+  cancelledAt: ts("cancelled_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const openSlots = pgTable("open_slots", {
+  id: id(),
+  organizationId: orgId(),
+  barberId: uuid("barber_id").notNull(),
+  serviceId: uuid("service_id").notNull(),
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  origin: text("origin").$type<"cancellation" | "manual">().notNull(),
+  sourceAppointmentId: uuid("source_appointment_id"),
+  status: text("status").$type<"open" | "filled" | "expired" | "closed">().notNull().default("open"),
+  filledAppointmentId: uuid("filled_appointment_id"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  filledAt: ts("filled_at"),
+});
+
+export const waitlistEntries = pgTable("waitlist_entries", {
+  id: id(),
+  organizationId: orgId(),
+  customerId: uuid("customer_id").notNull(),
+  barberId: uuid("barber_id"),
+  serviceId: uuid("service_id"),
+  windowStart: ts("window_start").notNull(),
+  windowEnd: ts("window_end").notNull(),
+  status: text("status").$type<"active" | "fulfilled" | "cancelled">().notNull().default("active"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export type CampaignStatus = "running" | "filled" | "exhausted" | "expired" | "cancelled";
+
+export const campaigns = pgTable("campaigns", {
+  id: id(),
+  organizationId: orgId(),
+  openSlotId: uuid("open_slot_id").notNull(),
+  status: text("status").$type<CampaignStatus>().notNull().default("running"),
+  currentWave: integer("current_wave").notNull().default(0),
+  nextWaveAt: ts("next_wave_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  endedAt: ts("ended_at"),
+});
+
+export type OfferStatus = "sent" | "clicked" | "accepted" | "lost" | "declined" | "expired";
+
+export const offers = pgTable("offers", {
+  id: id(),
+  organizationId: orgId(),
+  campaignId: uuid("campaign_id").notNull(),
+  customerId: uuid("customer_id").notNull(),
+  wave: integer("wave").notNull(),
+  score: real("score").notNull(),
+  scoreBreakdown: jsonb("score_breakdown").$type<Record<string, number>>().notNull().default({}),
+  recoveryKind: text("recovery_kind").$type<RecoveryKind>().notNull(),
+  fromWaitlist: boolean("from_waitlist").notNull().default(false),
+  token: text("token").notNull(),
+  status: text("status").$type<OfferStatus>().notNull().default("sent"),
+  sentAt: ts("sent_at").notNull().defaultNow(),
+  clickedAt: ts("clicked_at"),
+  respondedAt: ts("responded_at"),
+});
+
+export type MessageButton = { id: string; title: string };
+
+export const messages = pgTable("messages", {
+  id: id(),
+  organizationId: orgId(),
+  customerId: uuid("customer_id"),
+  direction: text("direction").$type<"out" | "in">().notNull(),
+  kind: text("kind").notNull(),
+  body: text("body").notNull(),
+  buttons: jsonb("buttons").$type<MessageButton[]>().notNull().default([]),
+  provider: text("provider").notNull(),
+  providerMessageId: text("provider_message_id"),
+  status: text("status").notNull().default("sent"),
+  error: text("error"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const events = pgTable("events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  organizationId: orgId(),
+  type: text("type").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});

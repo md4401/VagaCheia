@@ -1,0 +1,49 @@
+import { and, eq, gt, inArray, lt } from "drizzle-orm";
+import type { DbOrTx } from "@/db";
+import { appointments, barbers, openSlots, organizations, services } from "@/db/schema";
+
+/** Vaga + dados de exibição (barbeiro, serviço, barbearia). */
+export async function getSlotContext(db: DbOrTx, slotId: string) {
+  const [row] = await db
+    .select({ slot: openSlots, barber: barbers, service: services, org: organizations })
+    .from(openSlots)
+    .innerJoin(barbers, eq(barbers.id, openSlots.barberId))
+    .innerJoin(services, eq(services.id, openSlots.serviceId))
+    .innerJoin(organizations, eq(organizations.id, openSlots.organizationId))
+    .where(eq(openSlots.id, slotId));
+  return row ?? null;
+}
+
+export type SlotContext = NonNullable<Awaited<ReturnType<typeof getSlotContext>>>;
+
+/** Há atendimento ativo ou vaga aberta sobrepondo esse intervalo? */
+export async function hasConflict(db: DbOrTx, organizationId: string, barberId: string, startsAt: Date, endsAt: Date) {
+  const [appt] = await db
+    .select({ id: appointments.id })
+    .from(appointments)
+    .where(
+      and(
+        eq(appointments.organizationId, organizationId),
+        eq(appointments.barberId, barberId),
+        inArray(appointments.status, ["scheduled", "confirmed", "completed"]),
+        lt(appointments.startsAt, endsAt),
+        gt(appointments.endsAt, startsAt),
+      ),
+    )
+    .limit(1);
+  if (appt) return "appointment" as const;
+  const [slot] = await db
+    .select({ id: openSlots.id })
+    .from(openSlots)
+    .where(
+      and(
+        eq(openSlots.organizationId, organizationId),
+        eq(openSlots.barberId, barberId),
+        eq(openSlots.status, "open"),
+        lt(openSlots.startsAt, endsAt),
+        gt(openSlots.endsAt, startsAt),
+      ),
+    )
+    .limit(1);
+  return slot ? ("open_slot" as const) : null;
+}
