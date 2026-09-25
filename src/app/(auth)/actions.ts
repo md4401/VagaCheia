@@ -1,0 +1,80 @@
+"use server";
+
+import { eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { db } from "@/db";
+import { barbers, organizations, services, users } from "@/db/schema";
+import { str } from "@/lib/actions";
+import { hashPassword, verifyPassword } from "@/modules/auth/password";
+import { createSession, destroySession } from "@/modules/auth/session";
+
+export async function login(form: FormData) {
+  const email = str(form, "email").toLowerCase();
+  const [user] = await db.select().from(users).where(eq(users.email, email));
+  if (!user || !(await verifyPassword(str(form, "password"), user.passwordHash))) {
+    redirect("/login?error=E-mail ou senha inválidos");
+  }
+  await createSession(user.id);
+  redirect("/app");
+}
+
+const signupSchema = z.object({
+  shopName: z.string().min(2, "Informe o nome da barbearia"),
+  name: z.string().min(2, "Informe seu nome"),
+  email: z.email("E-mail inválido"),
+  password: z.string().min(8, "A senha precisa de pelo menos 8 caracteres"),
+});
+
+function slugify(s: string) {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+}
+
+export async function signup(form: FormData) {
+  const parsed = signupSchema.safeParse({
+    shopName: str(form, "shopName"),
+    name: str(form, "name"),
+    email: str(form, "email").toLowerCase(),
+    password: str(form, "password"),
+  });
+  if (!parsed.success) redirect(`/signup?error=${encodeURIComponent(parsed.error.issues[0].message)}`);
+  const input = parsed.data;
+  const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
+  if (exists) redirect("/signup?error=Já existe uma conta com esse e-mail");
+
+  const passwordHash = await hashPassword(input.password);
+  const userId = await db.transaction(async (tx) => {
+    const [org] = await tx
+      .insert(organizations)
+      .values({
+        name: input.shopName,
+        slug: `${slugify(input.shopName)}-${Math.random().toString(36).slice(2, 6)}`,
+        workDays: [1, 2, 3, 4, 5, 6],
+      })
+      .returning();
+    // Pontos de partida para a barbearia não começar vazia.
+    await tx.insert(services).values([
+      { organizationId: org.id, name: "Corte", durationMin: 40, priceCents: 6000 },
+      { organizationId: org.id, name: "Corte + Barba", durationMin: 60, priceCents: 8000 },
+      { organizationId: org.id, name: "Barba", durationMin: 30, priceCents: 4000 },
+    ]);
+    await tx.insert(barbers).values({ organizationId: org.id, name: input.name });
+    const [user] = await tx
+      .insert(users)
+      .values({ organizationId: org.id, name: input.name, email: input.email, passwordHash, role: "owner" })
+      .returning();
+    return user.id;
+  });
+  await createSession(userId);
+  redirect("/app?welcome=1");
+}
+
+export async function logout() {
+  await destroySession();
+  redirect("/login");
+}
