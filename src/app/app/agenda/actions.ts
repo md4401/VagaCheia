@@ -13,6 +13,7 @@ import {
   cancelAppointment,
   createAppointment,
   openManualSlot,
+  rescheduleAppointment,
   setAppointmentOutcome,
 } from "@/modules/appointments/service";
 import { requireOwner } from "@/modules/auth/session";
@@ -91,4 +92,22 @@ export async function closeSlotAction(form: FormData) {
   const { org } = await requireOwner();
   await closeSlot(db, org.id, str(form, "id"));
   redirect(back(form));
+}
+
+export async function rescheduleAction(form: FormData) {
+  const { org } = await requireOwner();
+  const back = `/app/agenda?date=${str(form, "date")}`;
+  try {
+    const day = parseDateKey(str(form, "newDate"));
+    const m = str(form, "time").match(/^(\d{1,2}):(\d{2})$/);
+    if (!day || !m) throw new DomainError("Data ou horário inválido");
+    await rescheduleAppointment(db, org.id, str(form, "id"), {
+      startsAt: zonedTime(day.year, day.month, day.day, Number(m[1]), Number(m[2]), org.timezone),
+      barberId: str(form, "barberId") || undefined,
+    });
+  } catch (err) {
+    redirectWithError(back, err);
+  }
+  revalidatePath("/app");
+  redirect(`/app/agenda?date=${str(form, "newDate")}&moved=1`);
 }

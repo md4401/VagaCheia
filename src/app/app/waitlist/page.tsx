@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { SubmitButton } from "@/components/submit-button";
 import { Alert, Badge, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Select, Table, Td, Th } from "@/components/ui";
 import { db } from "@/db";
 import { barbers, customers, waitlistEntries } from "@/db/schema";
@@ -58,7 +59,9 @@ export default async function WaitlistPage({ searchParams }: PageProps<"/app/wai
                       {entry.status === "active" && (
                         <form action={cancelWaitlistAction}>
                           <input type="hidden" name="id" value={entry.id} />
-                          <Button size="sm" variant="ghost">Remover</Button>
+                          <SubmitButton size="sm" variant="ghost" confirm="Remover este pedido da lista de espera?" pendingText="Removendo…">
+                            Remover
+                          </SubmitButton>
                         </form>
                       )}
                     </Td>

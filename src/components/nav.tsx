@@ -38,23 +38,27 @@ export function Nav({ role, hasBarber, showDevInbox }: { role: "owner" | "barber
   const items = role === "barber" ? [myAgenda] : hasBarber ? [ownerItems[0], myAgenda, ...ownerItems.slice(1)] : ownerItems;
   const all = showDevInbox ? [...items, devInbox] : items;
   return (
-    <nav className="flex gap-1 overflow-x-auto px-3 lg:flex-col lg:overflow-visible">
-      {all.map(({ href, label, icon: Icon }) => {
-        const active = href === "/app" ? pathname === "/app" : pathname.startsWith(href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            className={cn(
-              "flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-              active ? "bg-white/10 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white",
-            )}
-          >
-            <Icon className="size-4" />
-            {label}
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="relative">
+      <nav className="flex gap-1 overflow-x-auto px-3 lg:flex-col lg:overflow-visible">
+        {all.map(({ href, label, icon: Icon }) => {
+          const active = href === "/app" ? pathname === "/app" : pathname.startsWith(href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+                active ? "bg-white/10 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white",
+              )}
+            >
+              <Icon className="size-4" />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-slate-950 lg:hidden" />
+    </div>
   );
 }

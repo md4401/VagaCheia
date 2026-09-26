@@ -11,14 +11,23 @@ import { hashPassword, verifyPassword } from "@/modules/auth/password";
 import { createSession, destroySession } from "@/modules/auth/session";
 import { ensureSubscription } from "@/modules/billing/service";
 import { sendEmail } from "@/modules/email";
-import { welcomeEmail } from "@/modules/email/templates";
+import { passwordResetEmail, welcomeEmail } from "@/modules/email/templates";
+import { createResetToken, resetPassword } from "@/modules/auth/password-reset";
+import { clientIp, hitRateLimit, resetRateLimit, retryMessage } from "@/modules/security/rate-limit";
 
 export async function login(form: FormData) {
   const email = str(form, "email").toLowerCase();
+  // Força bruta: limita por IP e por conta.
+  const ip = await clientIp();
+  for (const [key, limit] of [[`login:ip:${ip}`, 30], [`login:email:${email}`, 8]] as const) {
+    const r = await hitRateLimit(db, key, limit, 15 * 60);
+    if (!r.allowed) redirect(`/login?error=${encodeURIComponent(retryMessage(r.retryAfterSec))}`);
+  }
   const [user] = await db.select().from(users).where(eq(users.email, email));
   if (!user || !(await verifyPassword(str(form, "password"), user.passwordHash))) {
     redirect("/login?error=E-mail ou senha inválidos");
   }
+  await resetRateLimit(db, `login:email:${email}`);
   await createSession(user.id);
   redirect("/app");
 }
@@ -48,6 +57,8 @@ export async function signup(form: FormData) {
   });
   if (!parsed.success) redirect(`/signup?error=${encodeURIComponent(parsed.error.issues[0].message)}`);
   const input = parsed.data;
+  const limited = await hitRateLimit(db, `signup:ip:${await clientIp()}`, 5, 60 * 60);
+  if (!limited.allowed) redirect(`/signup?error=${encodeURIComponent(retryMessage(limited.retryAfterSec))}`);
   const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
   if (exists) redirect("/signup?error=Já existe uma conta com esse e-mail");
 
@@ -84,4 +95,28 @@ export async function signup(form: FormData) {
 export async function logout() {
   await destroySession();
   redirect("/login");
+}
+
+/** Sempre responde igual, exista ou não a conta (não revela e-mails cadastrados). */
+export async function requestPasswordReset(form: FormData) {
+  const email = str(form, "email").toLowerCase();
+  const ip = await clientIp();
+  const byIp = await hitRateLimit(db, `reset:ip:${ip}`, 10, 60 * 60);
+  const byEmail = await hitRateLimit(db, `reset:email:${email}`, 3, 60 * 60);
+  if (byIp.allowed && byEmail.allowed) {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    if (user) await sendEmail(passwordResetEmail(user.email, await createResetToken(db, user.id)));
+  }
+  redirect("/forgot?sent=1");
+}
+
+export async function resetPasswordAction(form: FormData) {
+  const token = str(form, "token");
+  const password = str(form, "password");
+  if (password.length < 8) redirect(`/reset/${encodeURIComponent(token)}?error=A senha precisa de pelo menos 8 caracteres`);
+  if (password !== str(form, "confirm")) redirect(`/reset/${encodeURIComponent(token)}?error=As senhas não conferem`);
+  const userId = await resetPassword(db, token, password);
+  if (!userId) redirect("/forgot?error=Link inválido ou expirado. Peça um novo.");
+  await createSession(userId);
+  redirect("/app");
 }

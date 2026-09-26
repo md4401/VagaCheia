@@ -33,6 +33,12 @@ recuperada, separando o que é **receita nova** do que é só **antecipação**.
 | **Assinatura** | Planos Start/Pro/Business, 30 dias de teste, assinatura recorrente do Mercado Pago com webhook assinado, limite de barbeiros por plano. Com o teste vencido, as campanhas pausam (sem perder dados). |
 | **E-mail** | Boas-vindas, convite do barbeiro e relatório semanal (segunda às 8h) com a receita recuperada e o ROI do plano, via Resend. |
 | **Observabilidade** | Sentry (servidor, navegador, cron/worker) e PostHog (eventos de domínio no servidor e pageviews no painel). Tudo desligado sem chave. |
+| **Meus horários (cliente)** | Link pessoal `/c/<token>` enviado na confirmação da reserva e no lembrete; o cliente vê próximos horários e histórico, cancela (a vaga entra em recuperação automaticamente) e liga/desliga os avisos de vaga. Sem cadastro nem senha. |
+| **Remarcação** | Remarcar pela agenda; o horário antigo vira vaga e é oferecido automaticamente. |
+| **Cadastros completos** | Editar barbeiros (nome e WhatsApp), serviços (nome, duração, preço) e clientes (ficha com histórico, ofertas e link "Meus horários"). |
+| **LGPD** | Exportar os dados de um cliente (JSON) e excluir os dados pessoais (anonimização que preserva o histórico de receita); exportação da base de clientes em CSV. |
+| **Segurança** | Limite de tentativas no login, cadastro e recuperação de senha (guardado no Postgres); recuperação de senha por e-mail com link de 1 hora; limite de tamanho nas APIs; ofertas com falha de envio marcadas como "Falha no envio" (não contam para cooldown, a próxima onda compensa). |
+| **Usabilidade** | Botões desabilitam durante o envio (sem clique duplo), confirmação antes de ações destrutivas, checklist de implantação no dashboard, menu de conta/sair no celular. |
 
 ## Rodando localmente
 
@@ -203,4 +209,3 @@ curl -X POST https://SEU_APP/api/v1/appointments \
 - Conectores prontos para agendas específicas (Trinks, AppBarber, Booksy…) em cima da API `/api/v1/appointments`: depende do acesso à API de cada fornecedor.
 - Substituir as regras do ranking por um modelo (LightGBM/CatBoost) quando houver dados suficientes em `offers` (milhares de ofertas com resposta).
 - Onboarding do número pela Meta (Embedded Signup / coexistence) dentro do app.
-- Recuperação de senha por e-mail.

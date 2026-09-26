@@ -1,7 +1,7 @@
 // Candidate Engine: quem pode receber a oferta de uma vaga, já ranqueado.
-import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
-import { appointments, customers, offers, waitlistEntries, type RecoveryKind } from "@/db/schema";
+import { appointments, type RecoveryKind } from "@/db/schema";
 import { isHoldout } from "@/modules/experiments/holdout";
 import { MIN_CYCLE_RATIO, scoreCandidate, type ScoreComponent, type Visit } from "./score";
 import { OFFER_COOLDOWN_HOURS } from "./waves";
@@ -38,54 +38,48 @@ export async function rankCandidates(
   const { now, timezone } = opts;
   const exclude = new Set(opts.excludeCustomerIds ?? []);
 
-  const eligible = await db
-    .select({ id: customers.id, name: customers.name, phone: customers.phone })
-    .from(customers)
-    .where(and(eq(customers.organizationId, slot.organizationId), eq(customers.optedIn, true), isNull(customers.optedOutAt)));
-  if (eligible.length === 0) return [];
-  const ids = eligible.map((c) => c.id);
-
-  // Quem já tem horário marcado no futuro não precisa (e não deve) ser incomodado.
-  const upcoming = await db
-    .select({ customerId: appointments.customerId })
-    .from(appointments)
-    .where(
-      and(
-        eq(appointments.organizationId, slot.organizationId),
-        inArray(appointments.customerId, ids),
-        gte(appointments.startsAt, now),
-        inArray(appointments.status, ["scheduled", "confirmed"]),
-      ),
-    );
-  for (const row of upcoming) if (row.customerId) exclude.add(row.customerId);
-
-  const waitlist = await db
-    .select()
-    .from(waitlistEntries)
-    .where(
-      and(
-        eq(waitlistEntries.organizationId, slot.organizationId),
-        eq(waitlistEntries.status, "active"),
-        lte(waitlistEntries.windowStart, slot.startsAt),
-        gte(waitlistEntries.windowEnd, slot.endsAt),
-        or(isNull(waitlistEntries.barberId), eq(waitlistEntries.barberId, slot.barberId)),
-        or(isNull(waitlistEntries.serviceId), eq(waitlistEntries.serviceId, slot.serviceId)),
-      ),
-    );
-  const waitlistByCustomer = new Map(waitlist.map((w) => [w.customerId, w.id]));
-
-  const cooldownSince = new Date(now.getTime() - OFFER_COOLDOWN_HOURS * 3_600_000);
-  const offerRows = await db
-    .select({
-      customerId: offers.customerId,
-      sent: sql<number>`count(*)::int`,
-      accepted: sql<number>`count(*) filter (where ${offers.status} = 'accepted')::int`,
-      recent: sql<number>`count(*) filter (where ${offers.sentAt} >= ${cooldownSince.toISOString()}::timestamptz)::int`,
-    })
-    .from(offers)
-    .where(and(eq(offers.organizationId, slot.organizationId), inArray(offers.customerId, ids)))
-    .groupBy(offers.customerId);
-  const offerStats = new Map(offerRows.map((r) => [r.customerId, r]));
+  const cooldownSince = new Date(now.getTime() - OFFER_COOLDOWN_HOURS * 3_600_000).toISOString();
+  const nowIso = now.toISOString();
+  const excludeIds = [...exclude];
+  // Elegibilidade inteira no banco (escala para bases grandes): opt-in, não
+  // excluído, sem horário futuro marcado e fora do cooldown — exceto quem está
+  // na lista de espera para esta vaga, que sempre passa pelo cooldown.
+  const eligible = (await db.execute(sql`
+    SELECT c.id, c.name, c.phone,
+           w.id AS waitlist_entry_id,
+           coalesce(o.sent, 0)::int AS sent,
+           coalesce(o.accepted, 0)::int AS accepted
+    FROM customers c
+    LEFT JOIN LATERAL (
+      SELECT we.id FROM waitlist_entries we
+      WHERE we.customer_id = c.id AND we.status = 'active'
+        AND we.window_start <= ${slot.startsAt.toISOString()}::timestamptz
+        AND we.window_end >= ${slot.endsAt.toISOString()}::timestamptz
+        AND (we.barber_id IS NULL OR we.barber_id = ${slot.barberId})
+        AND (we.service_id IS NULL OR we.service_id = ${slot.serviceId})
+      ORDER BY we.created_at LIMIT 1
+    ) w ON true
+    LEFT JOIN LATERAL (
+      SELECT count(*) AS sent,
+             count(*) FILTER (WHERE f.status = 'accepted') AS accepted,
+             count(*) FILTER (WHERE f.sent_at >= ${cooldownSince}::timestamptz) AS recent
+      FROM offers f
+      WHERE f.customer_id = c.id AND f.status <> 'failed'
+    ) o ON true
+    WHERE c.organization_id = ${slot.organizationId}
+      AND c.opted_in AND c.opted_out_at IS NULL AND c.deleted_at IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM appointments a
+        WHERE a.customer_id = c.id AND a.starts_at >= ${nowIso}::timestamptz
+          AND a.status IN ('scheduled', 'confirmed')
+      )
+      AND (w.id IS NOT NULL OR coalesce(o.recent, 0) = 0)
+      ${excludeIds.length ? sql`AND c.id NOT IN (${sql.join(excludeIds.map((id) => sql`${id}`), sql`, `)})` : sql``}
+  `)) as unknown as { id: string; name: string; phone: string; waitlist_entry_id: string | null; sent: number; accepted: number }[];
+  // Grupo de controle nunca recebe ofertas (nem da lista de espera: seria viés).
+  const pool = eligible.filter((c) => !isHoldout(c.id, opts.holdoutPercent ?? 0));
+  if (pool.length === 0) return [];
+  const ids = pool.map((c) => c.id);
 
   const historySince = new Date(now.getTime() - HISTORY_DAYS * 86_400_000);
   const visitRows = await db
@@ -113,17 +107,11 @@ export async function rankCandidates(
   }
 
   const candidates: Candidate[] = [];
-  for (const customer of eligible) {
-    if (exclude.has(customer.id)) continue;
-    // Grupo de controle nunca recebe ofertas (nem da lista de espera: seria viés).
-    if (isHoldout(customer.id, opts.holdoutPercent ?? 0)) continue;
-    const stats = offerStats.get(customer.id);
-    const waitlistEntryId = waitlistByCustomer.get(customer.id) ?? null;
-    // Cooldown anti-spam; quem pediu para ser avisado (lista de espera) passa.
-    if (!waitlistEntryId && stats && stats.recent > 0) continue;
+  for (const customer of pool) {
+    const waitlistEntryId = customer.waitlist_entry_id;
     const result = scoreCandidate({
       visits: visitsByCustomer.get(customer.id) ?? [],
-      offers: { sent: stats?.sent ?? 0, accepted: stats?.accepted ?? 0 },
+      offers: { sent: customer.sent, accepted: customer.accepted },
       slot,
       now,
       timezone,

@@ -25,3 +25,9 @@ export function firstName(name: string) {
 export function percent(value: number) {
   return `${Math.round(value * 100)}%`;
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Evita erro 500 do Postgres com ids malformados vindos da URL. */
+export function isUuid(value: string) {
+  return UUID_RE.test(value);
+}

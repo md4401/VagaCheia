@@ -121,8 +121,8 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
   return <th className={cn("border-b border-slate-100 px-5 py-2.5 text-xs font-medium text-slate-500", className)}>{children}</th>;
 }
 
-export function Td({ children, className }: { children?: ReactNode; className?: string }) {
-  return <td className={cn("border-b border-slate-100 px-5 py-3 text-slate-700", className)}>{children}</td>;
+export function Td({ className, ...props }: ComponentProps<"td">) {
+  return <td className={cn("border-b border-slate-100 px-5 py-3 text-slate-700", className)} {...props} />;
 }
 
 export function Alert({ tone = "red", children }: { tone?: "red" | "green"; children: ReactNode }) {

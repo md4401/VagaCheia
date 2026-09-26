@@ -1,10 +1,12 @@
-import { ArrowUpRight, CalendarCheck, Clock, Megaphone, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowUpRight, CalendarCheck, CheckCircle2, Circle, Clock, Megaphone, Sparkles, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
 import { RecoveredChart } from "@/components/dashboard/recovered-chart";
 import { CampaignStatus, RecoveryKindBadge } from "@/components/status";
 import { Card, CardHeader, Empty, PageHeader } from "@/components/ui";
 import { db } from "@/db";
+import { barbers, campaigns, customers } from "@/db/schema";
 import { formatMoney, percent } from "@/lib/format";
 import { formatDayLabel, formatLongDate, formatTime } from "@/lib/time";
 import { requireUser } from "@/modules/auth/session";
@@ -24,27 +26,62 @@ function Kpi({ label, value, hint, icon, highlight }: { label: string; value: Re
   );
 }
 
-export default async function DashboardPage({ searchParams }: PageProps<"/app">) {
+export default async function DashboardPage() {
   const { org, user } = await requireUser();
   if (user.role === "barber") redirect("/app/me");
-  const { welcome } = await searchParams;
   const now = new Date();
   const d = await getDashboard(db, org, now);
   const tz = org.timezone;
   const incrementalShare = d.recoveredMonth.cents ? d.recoveredMonth.incrementalCents / d.recoveredMonth.cents : 0;
 
+  // Checklist de implantação: some quando os 4 passos estiverem feitos.
+  const [barbersWithPhone] = await db
+    .select({ count: count() })
+    .from(barbers)
+    .where(and(eq(barbers.organizationId, org.id), eq(barbers.active, true), isNotNull(barbers.phone)));
+
+  const [customerCount] = await db
+    .select({ count: count() })
+    .from(customers)
+    .where(and(eq(customers.organizationId, org.id), isNull(customers.deletedAt)));
+
+  const [campaignCount] = await db
+    .select({ count: count() })
+    .from(campaigns)
+    .where(eq(campaigns.organizationId, org.id));
+
+  const steps = [
+    { done: barbersWithPhone.count > 0, label: "Cadastre seus barbeiros com WhatsApp", href: "/app/barbers" },
+    { done: customerCount.count >= 10, label: "Importe seus clientes", href: "/app/customers" },
+    { done: org.whatsappPhoneNumberId !== null, label: "Conecte o WhatsApp da barbearia", href: "/app/settings" },
+    { done: campaignCount.count > 0, label: "Recupere a primeira vaga", href: "/app/agenda" },
+  ];
+
+  const completed = steps.filter(s => s.done).length;
+  const showChecklist = completed < steps.length;
+
   return (
     <>
       <PageHeader title="Dashboard" description={`${formatLongDate(now, tz)} · ${org.name}`} />
 
-      {welcome && (
+      {showChecklist && (
         <Card className="mb-6 border-blue-200 bg-blue-50 p-5 text-sm text-blue-900">
-          <p className="font-medium">Bem-vindo! Três passos para a primeira vaga recuperada:</p>
-          <ol className="mt-2 list-decimal space-y-1 pl-5">
-            <li><Link className="underline" href="/app/barbers">Cadastre seus barbeiros</Link> e confira os <Link className="underline" href="/app/services">serviços</Link>.</li>
-            <li><Link className="underline" href="/app/customers">Importe seus clientes</Link> (colar uma lista já funciona).</li>
-            <li>Na <Link className="underline" href="/app/agenda">agenda</Link>, cancele um horário ou marque uma vaga livre — o resto é automático.</li>
-          </ol>
+          <p className="font-medium">Bem-vindo! Prepare sua barbearia:</p>
+          <div className="mt-3 space-y-2">
+            {steps.map((step, i) => (
+              <Link key={i} href={step.href} className="flex items-center gap-3 hover:opacity-75">
+                <div className="flex-shrink-0">
+                  {step.done ? (
+                    <CheckCircle2 className="size-4 text-green-600" />
+                  ) : (
+                    <Circle className="size-4 text-slate-400" />
+                  )}
+                </div>
+                <span className={step.done ? "text-green-700 line-through" : "text-blue-900"}>{step.label}</span>
+              </Link>
+            ))}
+          </div>
+          <p className="mt-3 text-xs font-medium text-blue-700">{completed} de {steps.length} concluídos</p>
         </Card>
       )}
 

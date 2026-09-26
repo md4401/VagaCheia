@@ -1,8 +1,8 @@
-import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { ChevronLeft, ChevronRight, Megaphone, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { AppointmentStatus, CampaignStatus } from "@/components/status";
-import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, cn } from "@/components/ui";
+import { Alert, Card, CardHeader, Field, Input, PageHeader, Select, cn } from "@/components/ui";
 import { db } from "@/db";
 import { appointments, barbers, campaigns, customers, openSlots, services } from "@/db/schema";
 import { formatMoney, formatPhone } from "@/lib/format";
@@ -15,7 +15,9 @@ import {
   createAppointmentAction,
   openSlotAction,
   outcomeAction,
+  rescheduleAction,
 } from "./actions";
+import { SubmitButton, SubmitLink } from "@/components/submit-button";
 
 type Item =
   | { kind: "appt"; start: Date; end: Date; data: typeof appointments.$inferSelect; customer: string | null; service: string }
@@ -56,7 +58,11 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
       .innerJoin(services, eq(services.id, openSlots.serviceId))
       .leftJoin(campaigns, eq(campaigns.openSlotId, openSlots.id))
       .where(and(eq(openSlots.organizationId, org.id), gte(openSlots.startsAt, start), lt(openSlots.startsAt, end), inArray(openSlots.status, ["open", "expired"]))),
-    db.select({ name: customers.name, phone: customers.phone }).from(customers).where(eq(customers.organizationId, org.id)).orderBy(asc(customers.name)),
+    db
+      .select({ name: customers.name, phone: customers.phone })
+      .from(customers)
+      .where(and(eq(customers.organizationId, org.id), isNull(customers.deletedAt)))
+      .orderBy(asc(customers.name)),
   ]);
 
   const worksToday = org.workDays.includes(p.weekday);
@@ -86,6 +92,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
 
   const defaultService = serviceRows.find((s) => s.name === "Corte") ?? serviceRows[0];
   const error = typeof sp.error === "string" ? sp.error : null;
+  const moved = Boolean(sp.moved);
 
   return (
     <>
@@ -105,6 +112,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
         }
       />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
+      {moved && <div className="mb-4"><Alert tone="green">Atendimento remarcado. Se o horário antigo ainda dava tempo, ele já está sendo oferecido.</Alert></div>}
 
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {barberRows.map((barber) => (
@@ -123,9 +131,9 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
                           <input type="hidden" name="time" value={formatTime(it.start, tz)} />
                           <input type="hidden" name="barberId" value={barber.id} />
                           <input type="hidden" name="serviceId" value={defaultService.id} />
-                          <Button size="sm" variant="ghost" title={`Oferecer ${formatTime(it.start, tz)} (${defaultService.name}) aos clientes`}>
+                          <SubmitButton size="sm" variant="ghost" pendingText="Abrindo…" title={`Oferecer ${formatTime(it.start, tz)} (${defaultService.name}) aos clientes`}>
                             <Megaphone className="size-3.5" /> Oferecer {formatTime(it.start, tz)}
-                          </Button>
+                          </SubmitButton>
                         </form>
                       )}
                     </li>
@@ -152,7 +160,9 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
                           <form action={closeSlotAction}>
                             <input type="hidden" name="id" value={it.data.id} />
                             <input type="hidden" name="date" value={key} />
-                            <button className="text-xs text-slate-500 hover:text-slate-900">Fechar vaga</button>
+                            <SubmitLink className="text-xs text-slate-500 hover:text-slate-900" confirm="Fechar esta vaga? Os clientes deixam de receber a oferta.">
+                              Fechar vaga
+                            </SubmitLink>
                           </form>
                         </div>
                       )}
@@ -190,23 +200,44 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
                           <form action={cancelAppointmentAction}>
                             <input type="hidden" name="id" value={a.id} />
                             <input type="hidden" name="date" value={key} />
-                            <button className="font-medium text-red-600 hover:underline" title="Cancela e oferece a vaga automaticamente">
+                            <SubmitLink
+                              className="font-medium text-red-600 hover:underline"
+                              title="Cancela e oferece a vaga automaticamente"
+                              confirm="Cancelar este atendimento e oferecer a vaga para outros clientes?"
+                              pendingText="Cancelando…"
+                            >
                               Cancelar e recuperar vaga
-                            </button>
+                            </SubmitLink>
                           </form>
+                        ) : null}
+                        {a.startsAt > now ? (
+                          <details className="w-full">
+                            <summary className="cursor-pointer text-slate-600 hover:text-slate-900">Remarcar</summary>
+                            <form action={rescheduleAction} className="mt-2 grid grid-cols-2 gap-2">
+                              <input type="hidden" name="id" value={a.id} />
+                              <input type="hidden" name="date" value={key} />
+                              <Input name="newDate" type="date" defaultValue={key} required aria-label="Nova data" className="h-8" />
+                              <Input name="time" type="time" step={900} required aria-label="Novo horário" className="h-8" />
+                              <Select name="barberId" defaultValue={a.barberId} aria-label="Barbeiro" className="h-8">
+                                {barberRows.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                              </Select>
+                              <SubmitButton size="sm" variant="secondary" pendingText="Remarcando…">Remarcar</SubmitButton>
+                              <p className="col-span-2 text-[11px] text-slate-500">O horário antigo vira vaga e é oferecido aos clientes.</p>
+                            </form>
+                          </details>
                         ) : (
                           <>
                             <form action={outcomeAction}>
                               <input type="hidden" name="id" value={a.id} />
                               <input type="hidden" name="date" value={key} />
                               <input type="hidden" name="outcome" value="completed" />
-                              <button className="font-medium text-green-700 hover:underline">Concluir</button>
+                              <SubmitLink className="font-medium text-green-700 hover:underline">Concluir</SubmitLink>
                             </form>
                             <form action={outcomeAction}>
                               <input type="hidden" name="id" value={a.id} />
                               <input type="hidden" name="date" value={key} />
                               <input type="hidden" name="outcome" value="no_show" />
-                              <button className="text-slate-500 hover:underline">Não veio</button>
+                              <SubmitLink className="text-slate-500 hover:underline" confirm="Marcar que o cliente não veio?">Não veio</SubmitLink>
                             </form>
                           </>
                         )}
@@ -242,7 +273,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
                 {serviceRows.map((s) => <option key={s.id} value={s.id}>{s.name} · {formatMoney(s.priceCents)}</option>)}
               </Select>
             </Field>
-            <div className="sm:col-span-2"><Button>Agendar</Button></div>
+            <div className="sm:col-span-2"><SubmitButton pendingText="Agendando…">Agendar</SubmitButton></div>
           </form>
           <datalist id="customer-list">
             {customerRows.map((c) => <option key={c.phone} value={formatPhone(c.phone)}>{c.name}</option>)}
@@ -266,7 +297,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
                 {serviceRows.map((s) => <option key={s.id} value={s.id}>{s.name} · {formatMoney(s.priceCents)}</option>)}
               </Select>
             </Field>
-            <div className="flex items-end"><Button variant="success"><Megaphone className="size-4" /> Buscar cliente</Button></div>
+            <div className="flex items-end"><SubmitButton variant="success" pendingText="Abrindo vaga…"><Megaphone className="size-4" /> Buscar cliente</SubmitButton></div>
           </form>
         </Card>
       </div>

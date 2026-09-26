@@ -14,6 +14,7 @@ const offer: Record<string, [string, BadgeTone]> = {
   lost: ["Chegou tarde", "amber"],
   declined: ["Recusou", "slate"],
   expired: ["Encerrada", "slate"],
+  failed: ["Falha no envio", "red"],
 };
 const appointment: Record<string, [string, BadgeTone]> = {
   scheduled: ["Agendado", "slate"],

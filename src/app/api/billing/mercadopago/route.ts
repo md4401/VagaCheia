@@ -1,6 +1,7 @@
 // Webhook de assinaturas do Mercado Pago (tópico subscription_preapproval).
 // Nunca confiamos no corpo: consultamos a assinatura na API e gravamos o status.
 import { db } from "@/db";
+import { readBodyLimited, tooLarge } from "@/lib/http";
 import {
   getPreapproval,
   mapPreapprovalStatus,
@@ -13,7 +14,14 @@ import { updateSubscription } from "@/modules/billing/service";
 export async function POST(req: Request) {
   if (!mercadoPagoEnabled()) return new Response("disabled", { status: 404 });
   const url = new URL(req.url);
-  const body = (await req.json().catch(() => ({}))) as { type?: string; data?: { id?: string } };
+  const raw = await readBodyLimited(req, 64_000);
+  if (raw === null) return tooLarge();
+  let body: { type?: string; data?: { id?: string } } = {};
+  try {
+    body = JSON.parse(raw || "{}");
+  } catch {
+    body = {};
+  }
   const type = body.type ?? url.searchParams.get("type");
   const dataId = body.data?.id ?? url.searchParams.get("data.id");
   if (!dataId) return Response.json({ ignored: true });

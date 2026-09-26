@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
 import type { Db } from "@/db";
 import { waitlistEntries } from "@/db/schema";
 import { DAY_MS } from "@/lib/time";
@@ -27,6 +27,8 @@ export async function addDefaultWaitlist(
         eq(waitlistEntries.organizationId, organizationId),
         eq(waitlistEntries.customerId, input.customerId),
         eq(waitlistEntries.status, "active"),
+        // Pedido antigo com janela vencida não conta: cria um novo.
+        gte(waitlistEntries.windowEnd, now),
       ),
     );
   if (existing) return existing;

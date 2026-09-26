@@ -61,3 +61,16 @@ ${button(`${appUrl()}/app`, "Ver o dashboard")}`,
     ),
   };
 }
+
+export function passwordResetEmail(to: string, token: string): Email {
+  return {
+    to,
+    subject: "Redefinir sua senha do VagaCheia",
+    html: layout(
+      "Redefinir senha",
+      `<p style="line-height:1.6">Recebemos um pedido para redefinir a senha da sua conta. O link vale por 1 hora.</p>
+${button(`${appUrl()}/reset/${encodeURIComponent(token)}`, "Criar nova senha")}
+<p style="margin-top:24px;color:#64748b;font-size:13px;line-height:1.6">Se não foi você, ignore este e-mail: sua senha continua a mesma.</p>`,
+    ),
+  };
+}

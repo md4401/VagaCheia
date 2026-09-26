@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Alert, Button, Card, Field, Input } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
+import { Alert, Card, Field, Input } from "@/components/ui";
 import { signup } from "../actions";
 
 export default async function SignupPage({ searchParams }: PageProps<"/signup">) {
@@ -22,7 +23,7 @@ export default async function SignupPage({ searchParams }: PageProps<"/signup">)
         <Field label="Senha" hint="Mínimo de 8 caracteres">
           <Input name="password" type="password" required minLength={8} autoComplete="new-password" />
         </Field>
-        <Button className="w-full">Criar conta</Button>
+        <SubmitButton className="w-full" pendingText="Criando…">Criar conta</SubmitButton>
       </form>
       <p className="mt-6 text-center text-sm text-slate-500">
         Já tem conta?{" "}

@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
+import { readBodyLimited, tooLarge } from "@/lib/http";
 import { messages, organizations } from "@/db/schema";
 import { handleInbound } from "@/modules/inbound/handle";
 import { parseWebhook, verifySignature } from "@/modules/inbound/whatsapp-webhook";
@@ -18,7 +19,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const raw = await req.text();
+  const raw = await readBodyLimited(req, 1_000_000);
+  if (raw === null) return tooLarge();
   const secret = process.env.WHATSAPP_APP_SECRET;
   if (!secret || !verifySignature(raw, req.headers.get("x-hub-signature-256"), secret)) {
     return new Response("Invalid signature", { status: 401 });

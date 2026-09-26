@@ -36,6 +36,6 @@ export async function runNextWaveAction() {
     .update(campaigns)
     .set({ nextWaveAt: new Date() })
     .where(and(eq(campaigns.organizationId, org.id), eq(campaigns.status, "running")));
-  await tick(db);
+  await tick(db, new Date(), { organizationId: org.id });
   revalidatePath("/dev/inbox");
 }

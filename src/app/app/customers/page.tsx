@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
-import { Alert, Badge, Button, Card, CardHeader, Field, Input, PageHeader, Table, Td, Textarea, Th } from "@/components/ui";
+import Link from "next/link";
+import { Alert, Badge, Card, CardHeader, Field, Input, PageHeader, Table, Td, Textarea, Th } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { db } from "@/db";
 import { formatPhone } from "@/lib/format";
 import { requireOwner } from "@/modules/auth/session";
@@ -38,7 +40,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
            (SELECT count(*) FROM offers o WHERE o.customer_id = c.id)::int AS offers,
            (SELECT count(*) FROM offers o WHERE o.customer_id = c.id AND o.status = 'accepted')::int AS accepted
     FROM customers c
-    WHERE c.organization_id = ${org.id}
+    WHERE c.organization_id = ${org.id} AND c.deleted_at IS NULL
       AND (${q} = '' OR c.name ILIKE ${like} OR c.phone LIKE ${like})
     ORDER BY c.name
     LIMIT 200`)) as unknown as Row[];
@@ -46,15 +48,23 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
   const now = new Date().getTime();
   const [{ total, optedIn }] = (await db.execute(sql`
     SELECT count(*)::int AS total, count(*) FILTER (WHERE opted_in)::int AS "optedIn"
-    FROM customers WHERE organization_id = ${org.id}`)) as unknown as { total: number; optedIn: number }[];
+    FROM customers WHERE organization_id = ${org.id} AND deleted_at IS NULL`)) as unknown as { total: number; optedIn: number }[];
 
   return (
     <>
       <PageHeader
         title="Clientes"
         description={`${total} clientes · ${optedIn} aceitam receber avisos de vaga`}
+        action={
+          <Link href="/app/customers/export" className="text-sm font-medium text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline">
+            Exportar CSV
+          </Link>
+        }
       />
       {typeof sp.error === "string" && <div className="mb-4"><Alert>{sp.error}</Alert></div>}
+      {typeof sp.deleted === "string" && (
+        <div className="mb-4"><Alert tone="green">Dados pessoais do cliente removidos.</Alert></div>
+      )}
       {typeof sp.imported === "string" && (
         <div className="mb-4">
           <Alert tone="green">
@@ -99,7 +109,9 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
                 return (
                   <tr key={c.id}>
                     <Td>
-                      <p className="font-medium text-slate-900">{c.name}</p>
+                      <Link href={`/app/customers/${c.id}`} className="font-medium text-slate-900 underline-offset-2 hover:underline">
+                        {c.name}
+                      </Link>
                       <p className="text-xs text-slate-500">{formatPhone(c.phone)}</p>
                     </Td>
                     <Td className="tabular">{c.visits}</Td>
@@ -113,7 +125,10 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
                       <form action={toggleOptInAction}>
                         <input type="hidden" name="id" value={c.id} />
                         <input type="hidden" name="value" value={c.opted_in ? "off" : "on"} />
-                        <button title="Alternar consentimento">
+                        <button
+                          title="Alternar consentimento"
+                          aria-label={c.opted_in ? "Consentimento: aceita — clicar para remover" : "Consentimento: sem opt-in — clicar para conceder"}
+                        >
                           {c.opted_in ? <Badge tone="green">Aceita</Badge> : <Badge tone={c.opted_out_at ? "red" : "slate"}>{c.opted_out_at ? "Pediu p/ sair" : "Sem opt-in"}</Badge>}
                         </button>
                       </form>
@@ -135,7 +150,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
                 <input type="checkbox" name="optedIn" defaultChecked className="mt-0.5" />
                 O cliente autorizou receber avisos de vagas pelo WhatsApp.
               </label>
-              <Button>Adicionar</Button>
+              <SubmitButton pendingText="Adicionando…">Adicionar</SubmitButton>
             </form>
           </Card>
           <Card>
@@ -146,7 +161,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
                 <input type="checkbox" name="optedIn" className="mt-0.5" />
                 Esses clientes autorizaram receber avisos de vagas (LGPD). Sem isso, eles entram sem opt-in.
               </label>
-              <Button variant="secondary">Importar</Button>
+              <SubmitButton variant="secondary" pendingText="Importando…">Importar</SubmitButton>
             </form>
           </Card>
           <Card>
@@ -162,7 +177,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
                 placeholder={"data;hora;cliente;telefone;barbeiro;serviço\n01/08/2026;16:00;Pedro Alves;(11) 99999-0001;Lucas;Corte"}
               />
               <p className="text-xs text-slate-500">Barbeiros novos são criados; serviços precisam existir. Reimportar não duplica.</p>
-              <Button variant="secondary">Importar histórico</Button>
+              <SubmitButton variant="secondary" pendingText="Importando…">Importar histórico</SubmitButton>
             </form>
           </Card>
         </div>

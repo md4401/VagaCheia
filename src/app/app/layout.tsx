@@ -19,8 +19,23 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
     <div className="min-h-screen lg:flex">
       <AnalyticsIdentify userId={user.id} role={user.role} orgId={org.id} orgName={org.name} />
       <aside className="flex flex-col bg-slate-950 py-4 lg:fixed lg:inset-y-0 lg:w-60 lg:py-6">
-        <div className="mb-4 flex items-center gap-2 px-6 text-lg font-semibold text-white lg:mb-8">
-          <Scissors className="size-5" /> VagaCheia
+        <div className="mb-4 flex items-center justify-between gap-2 px-6 text-lg font-semibold text-white lg:mb-8">
+          <div className="flex items-center gap-2">
+            <Scissors className="size-5" /> VagaCheia
+          </div>
+          <div className="lg:hidden flex items-center gap-2">
+            <Link href="/app/account" className="text-slate-400 hover:text-white" aria-label="Minha conta">
+              <UserCog className="size-4" />
+            </Link>
+            <form action={logout} className="inline">
+              <button className="text-slate-400 hover:text-white" aria-label="Sair">
+                <LogOut className="size-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+        <div className="lg:hidden px-6 pb-4 border-b border-white/10 truncate text-xs text-slate-400">
+          {org.name}
         </div>
         <Nav role={user.role} hasBarber={Boolean(user.barberId)} showDevInbox={devInboxEnabled()} />
         <div className="mt-auto hidden border-t border-white/10 px-6 pt-4 lg:block">

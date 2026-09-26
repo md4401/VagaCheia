@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Alert, Button, Card, Field, Input } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
+import { Alert, Card, Field, Input } from "@/components/ui";
 import { login } from "../actions";
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -16,7 +17,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <Field label="Senha">
           <Input name="password" type="password" required autoComplete="current-password" />
         </Field>
-        <Button className="w-full">Entrar</Button>
+        <p className="-mt-2 text-right text-xs">
+          <Link href="/forgot" className="text-slate-500 hover:text-slate-900 hover:underline">Esqueci minha senha</Link>
+        </p>
+        <SubmitButton className="w-full" pendingText="Entrando…">Entrar</SubmitButton>
       </form>
       <p className="mt-6 text-center text-sm text-slate-500">
         Ainda não tem conta?{" "}

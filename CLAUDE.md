@@ -11,3 +11,4 @@
 - Papéis: páginas de gestão usam `requireOwner()`; o barbeiro só acessa `/app/me` e `/app/account`.
 - Integrações externas (Mercado Pago, Resend, PostHog, Sentry, WhatsApp) são opcionais: sem chave, viram no-op ou modo dev.
 - E2E: `npm run db:reset && npm run db:seed`, depois `ENABLE_DEV_INBOX=1 npm start` e `npx playwright test`.
+- Formulários: use `SubmitButton`/`SubmitLink` (src/components/submit-button.tsx) — desabilitam durante o envio e aceitam `confirm` para ações destrutivas.

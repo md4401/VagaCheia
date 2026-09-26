@@ -4,7 +4,7 @@ import { CampaignStatus, OfferStatus, RecoveryKindBadge } from "@/components/sta
 import { Badge, Card, CardHeader, Empty, PageHeader, Table, Td, Th } from "@/components/ui";
 import { db } from "@/db";
 import { campaigns, customers, events, offers } from "@/db/schema";
-import { formatMoney, formatPhone, percent } from "@/lib/format";
+import { formatMoney, formatPhone, isUuid, percent } from "@/lib/format";
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 import { COMPONENT_LABELS, type ScoreComponent } from "@/modules/ranking/score";
@@ -27,6 +27,7 @@ const EVENT_LABELS: Record<string, string> = {
 export default async function CampaignPage({ params }: PageProps<"/app/campaigns/[id]">) {
   const { org } = await requireOwner();
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const [campaign] = await db.select().from(campaigns).where(and(eq(campaigns.id, id), eq(campaigns.organizationId, org.id)));
   if (!campaign) notFound();
   const ctx = (await getSlotContext(db, campaign.openSlotId))!;

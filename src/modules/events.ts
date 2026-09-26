@@ -5,6 +5,7 @@ import { capture } from "./analytics";
 export type EventType =
   | "appointment.created"
   | "appointment.cancelled"
+  | "appointment.rescheduled"
   | "appointment.confirmed"
   | "appointment.completed"
   | "appointment.no_show"
@@ -21,6 +22,7 @@ export type EventType =
   | "revenue.recovered"
   | "customer.opted_out"
   | "customer.opted_in"
+  | "customer.deleted"
   | "subscription.updated"
   | "integration.appointment_synced";
 

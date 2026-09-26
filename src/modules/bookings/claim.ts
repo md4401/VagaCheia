@@ -12,6 +12,7 @@ import { emit } from "@/modules/events";
 import { sendMessage } from "@/modules/messaging";
 import { barberSlotFilledMessage, bookingConfirmedMessage, slotTakenMessage } from "@/modules/messaging/copy";
 import { formatDayLabel, formatTime } from "@/lib/time";
+import { portalUrl } from "@/lib/urls";
 import { getSlotContext } from "@/modules/slots";
 
 /** Não aceita reserva em cima da hora (o cliente precisa conseguir chegar). */
@@ -159,7 +160,7 @@ async function notifyClaimResult(db: Db, token: string, result: ClaimResult) {
     shopName: data.org.name,
   };
   const message = result.ok
-    ? bookingConfirmedMessage(data.customer.phone, info)
+    ? bookingConfirmedMessage(data.customer.phone, { ...info, portalLink: portalUrl(data.customer.portalToken) })
     : slotTakenMessage(data.customer.phone, { customerName: data.customer.name, barberName: data.barber.name, token });
   await sendMessage(db, {
     organizationId: data.org.id,

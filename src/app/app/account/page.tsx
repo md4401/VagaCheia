@@ -1,4 +1,5 @@
-import { Alert, Button, Card, CardHeader, Field, Input, PageHeader } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
+import { Alert, Card, CardHeader, Field, Input, PageHeader } from "@/components/ui";
 import { requireUser } from "@/modules/auth/session";
 import { changePasswordAction } from "./actions";
 
@@ -15,7 +16,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/app/acco
           {sp.saved && <Alert tone="green">Senha alterada.</Alert>}
           <Field label="Senha atual"><Input name="current" type="password" required autoComplete="current-password" /></Field>
           <Field label="Nova senha" hint="Mínimo de 8 caracteres"><Input name="next" type="password" required minLength={8} autoComplete="new-password" /></Field>
-          <Button>Salvar</Button>
+          <SubmitButton pendingText="Salvando…">Salvar</SubmitButton>
         </form>
       </Card>
     </>

@@ -76,7 +76,7 @@ export async function getDashboard(db: Db, org: Organization, now = new Date()) 
                count(*) FILTER (WHERE clicked_at IS NOT NULL OR status = 'accepted') AS clicked,
                count(*) FILTER (WHERE status = 'accepted') AS accepted
         FROM offers
-        WHERE organization_id = ${org.id}
+        WHERE organization_id = ${org.id} AND status <> 'failed'
           AND sent_at >= ${iso(month.start)}::timestamptz AND sent_at < ${iso(month.end)}::timestamptz`,
   );
 

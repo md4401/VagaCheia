@@ -1,6 +1,6 @@
 // Campaign Engine: vaga aberta → ondas de ofertas → para quando alguém reserva.
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, lte } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
 import { campaigns, offers, openSlots } from "@/db/schema";
 import { nextSendTime } from "@/lib/send-window";
@@ -150,8 +150,9 @@ export async function runWave(db: Db, campaignId: string, now = new Date()) {
   if (!plan) return 0;
   const { ctx } = plan;
   // Envio fora da transação: a API do WhatsApp não deve segurar locks do banco.
+  let failed = 0;
   for (const { offer, candidate } of plan.offers) {
-    await sendMessage(db, {
+    const message = await sendMessage(db, {
       organizationId: ctx.org.id,
       customerId: offer.customerId,
       kind: "offer",
@@ -173,16 +174,34 @@ export async function runWave(db: Db, campaignId: string, now = new Date()) {
         fromPhoneNumberId: ctx.org.whatsappPhoneNumberId,
       },
     });
+    if (message.status === "failed") {
+      // Não conta como avisado (nem para cooldown); a próxima onda compensa.
+      await db.update(offers).set({ status: "failed" }).where(and(eq(offers.id, offer.id), eq(offers.status, "sent")));
+      failed++;
+    }
   }
-  return plan.offers.length;
+  if (failed > 0) {
+    // Antecipa a próxima onda para repor quem não foi avisado.
+    await db
+      .update(campaigns)
+      .set({ nextWaveAt: now })
+      .where(and(eq(campaigns.id, campaignId), eq(campaigns.status, "running"), lt(campaigns.currentWave, WAVES.length)));
+  }
+  return plan.offers.length - failed;
 }
 
 /** Chamado pelo cron/worker: processa todas as campanhas com onda vencida. */
-export async function processDueCampaigns(db: Db, now = new Date()) {
+export async function processDueCampaigns(db: Db, now = new Date(), scope: { organizationId?: string } = {}) {
   const due = await db
     .select({ id: campaigns.id })
     .from(campaigns)
-    .where(and(eq(campaigns.status, "running"), lte(campaigns.nextWaveAt, now)))
+    .where(
+      and(
+        eq(campaigns.status, "running"),
+        lte(campaigns.nextWaveAt, now),
+        scope.organizationId ? eq(campaigns.organizationId, scope.organizationId) : undefined,
+      ),
+    )
     .orderBy(asc(campaigns.nextWaveAt))
     .limit(100);
   let sent = 0;

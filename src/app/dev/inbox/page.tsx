@@ -5,7 +5,8 @@ import { connection } from "next/server";
 import { ArrowLeft, FastForward, Send } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Button, cn } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
+import { cn } from "@/components/ui";
 import { db } from "@/db";
 import { barbers, messages, offers } from "@/db/schema";
 import { devInboxEnabled } from "@/lib/dev";
@@ -80,11 +81,11 @@ export default async function DevInboxPage({ searchParams }: PageProps<"/dev/inb
                 {barberRows.map((b) => <option key={b.phone} value={b.phone!}>{b.name}</option>)}
               </select>
               <input name="text" defaultValue="vagou 18h" className="h-9 w-32 rounded-lg border border-slate-200 bg-white px-2 text-sm" />
-              <Button variant="secondary">Barbeiro avisa vaga</Button>
+              <SubmitButton variant="secondary" pendingText="Enviando…">Barbeiro avisa vaga</SubmitButton>
             </form>
           )}
           <form action={runNextWaveAction}>
-            <Button variant="secondary"><FastForward className="size-4" /> Rodar próxima onda agora</Button>
+            <SubmitButton variant="secondary" pendingText="Rodando…"><FastForward className="size-4" /> Rodar próxima onda agora</SubmitButton>
           </form>
         </div>
       </div>

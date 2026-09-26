@@ -1,7 +1,7 @@
 // Link da oferta: sem cadastro, senha ou app. Um toque para confirmar.
 import { CalendarPlus, Check, Clock, Scissors, User } from "lucide-react";
 import { notFound } from "next/navigation";
-import { Button } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
 import { db } from "@/db";
 import { firstName, formatMoney } from "@/lib/format";
 import { addMinutes, formatDayLabel, formatTime } from "@/lib/time";
@@ -76,7 +76,7 @@ export default async function OfferPage({ params, searchParams }: PageProps<"/r/
             {status !== "waitlisted" && (
               <form action={joinWaitlistAction}>
                 <input type="hidden" name="token" value={token} />
-                <Button size="lg" className="w-full">Me avise da próxima vaga</Button>
+                <SubmitButton size="lg" className="w-full" pendingText="Salvando…">Me avise da próxima vaga</SubmitButton>
               </form>
             )}
           </div>
@@ -86,7 +86,7 @@ export default async function OfferPage({ params, searchParams }: PageProps<"/r/
             {details}
             <form action={confirmBookingAction} className="mt-6">
               <input type="hidden" name="token" value={token} />
-              <Button size="lg" className="w-full">Confirmar horário</Button>
+              <SubmitButton size="lg" className="w-full" pendingText="Reservando…">Confirmar horário</SubmitButton>
             </form>
             <p className="mt-4 text-center text-xs text-slate-500">
               Sem cadastro e sem senha. Você recebe a confirmação no WhatsApp.

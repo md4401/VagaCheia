@@ -5,6 +5,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, Megaphone, Sparkles } from "lu
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppointmentStatus, CampaignStatus } from "@/components/status";
+import { SubmitLink } from "@/components/submit-button";
 import { Alert, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Select, cn } from "@/components/ui";
 import { db } from "@/db";
 import { appointments, barbers, campaigns, customers, openSlots, services } from "@/db/schema";
@@ -129,7 +130,19 @@ export default async function BarberHomePage({ searchParams }: PageProps<"/app/m
                               <input type="hidden" name="id" value={t.i.appt.id} />
                               <input type="hidden" name="date" value={key} />
                               <input type="hidden" name="outcome" value={outcome} />
-                              <button className={cn("font-medium hover:underline", color)}>{label}</button>
+                              <SubmitLink
+                                className={cn("font-medium hover:underline", color)}
+                                confirm={
+                                  outcome === "cancel"
+                                    ? "Cancelar este horário e oferecer a vaga para outros clientes?"
+                                    : outcome === "no_show"
+                                      ? "Marcar que o cliente não veio?"
+                                      : undefined
+                                }
+                                pendingText={outcome === "cancel" ? "Cancelando…" : outcome === "no_show" ? "Marcando…" : "Concluindo…"}
+                              >
+                                {label}
+                              </SubmitLink>
                             </form>
                           ),
                         )}

@@ -54,14 +54,15 @@ export function offerMessage(to: string, info: SlotInfo & { token: string }, now
   };
 }
 
-export function bookingConfirmedMessage(to: string, info: SlotInfo): OutboundMessage {
+export function bookingConfirmedMessage(to: string, info: SlotInfo & { portalLink?: string }): OutboundMessage {
   const day = formatDayLabel(info.startsAt, info.timezone);
   return {
     to,
     body:
       `Horário confirmado! ✅\n\n${day[0].toUpperCase()}${day.slice(1)} • ${formatTime(info.startsAt, info.timezone)}\n` +
       `${firstName(info.barberName)} — ${info.serviceName}\n${formatMoney(info.priceCents)}\n\n` +
-      `Qualquer alteração é só avisar por aqui.`,
+      `Qualquer alteração é só avisar por aqui.` +
+      (info.portalLink ? `\n\nVer meus horários: ${info.portalLink}` : ""),
     buttons: [],
   };
 }
@@ -84,14 +85,18 @@ export function passAckMessage(to: string): OutboundMessage {
   return { to, body: "Sem problemas! Fica para a próxima. 👍", buttons: [] };
 }
 
-export function confirmationRequestMessage(to: string, info: SlotInfo & { appointmentId: string }): OutboundMessage {
+export function confirmationRequestMessage(
+  to: string,
+  info: SlotInfo & { appointmentId: string; portalLink?: string },
+): OutboundMessage {
   const time = formatTime(info.startsAt, info.timezone);
   const day = formatDayLabel(info.startsAt, info.timezone);
   return {
     to,
     body:
       `Oi, ${firstName(info.customerName)}! Lembrete: seu horário é ${day} às ${time} com o ${firstName(info.barberName)} ` +
-      `(${info.serviceName}). Você confirma?`,
+      `(${info.serviceName}). Você confirma?` +
+      (info.portalLink ? `\n\nSeus horários: ${info.portalLink}` : ""),
     buttons: [
       { id: BUTTON.confirm(info.appointmentId), title: "Confirmo" },
       { id: BUTTON.cancel(info.appointmentId), title: "Não vou conseguir" },
@@ -108,7 +113,7 @@ export function confirmedAckMessage(to: string): OutboundMessage {
 }
 
 export function cancelledAckMessage(to: string): OutboundMessage {
-  return { to, body: "Tudo bem, cancelamos seu horário. Obrigado por avisar com antecedência! 🙏", buttons: [] };
+  return { to, body: "Tudo bem, cancelamos seu horário. Obrigado por avisar! 🙏", buttons: [] };
 }
 
 export function optOutAckMessage(to: string): OutboundMessage {

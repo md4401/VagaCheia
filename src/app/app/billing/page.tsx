@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { SubmitButton } from "@/components/submit-button";
 import { Alert, Badge, Button, Card, PageHeader, cn } from "@/components/ui";
 import { db } from "@/db";
 import type { Plan } from "@/db/schema";
@@ -93,7 +94,9 @@ export default async function BillingPage({ searchParams }: PageProps<"/app/bill
 
       {sub.status === "active" && (
         <form action={cancelSubscriptionAction} className="mt-6">
-          <Button variant="ghost" size="sm">Cancelar assinatura</Button>
+          <SubmitButton variant="ghost" size="sm" confirm="Cancelar a assinatura? As campanhas param ao fim do período pago." pendingText="Cancelando…">
+            Cancelar assinatura
+          </SubmitButton>
         </form>
       )}
     </>

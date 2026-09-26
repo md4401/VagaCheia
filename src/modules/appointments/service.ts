@@ -10,6 +10,7 @@ import { emit } from "@/modules/events";
 import { sendMessage } from "@/modules/messaging";
 import { confirmationRequestMessage } from "@/modules/messaging/copy";
 import { MIN_LEAD_MIN } from "@/modules/ranking/waves";
+import { portalUrl } from "@/lib/urls";
 import { hasConflict } from "@/modules/slots";
 
 export class DomainError extends Error {}
@@ -202,7 +203,7 @@ export async function confirmAppointment(db: Db, organizationId: string, appoint
 /** Pede confirmação entre 2h e 3h antes: transforma no-show em cancelamento com antecedência. */
 export const CONFIRM_WINDOW_MIN = { from: 120, to: 180 } as const;
 
-export async function sendConfirmationRequests(db: Db, now = new Date()) {
+export async function sendConfirmationRequests(db: Db, now = new Date(), scope: { organizationId?: string } = {}) {
   const rows = await db
     .select({ appt: appointments, customer: customers, barber: barbers, service: services, org: organizations })
     .from(appointments)
@@ -218,6 +219,7 @@ export async function sendConfirmationRequests(db: Db, now = new Date()) {
         lte(appointments.startsAt, addMinutes(now, CONFIRM_WINDOW_MIN.to)),
         eq(customers.optedIn, true),
         isNull(customers.optedOutAt),
+        scope.organizationId ? eq(appointments.organizationId, scope.organizationId) : undefined,
       ),
     )
     .limit(200);
@@ -246,6 +248,7 @@ export async function sendConfirmationRequests(db: Db, now = new Date()) {
           startsAt: appt.startsAt,
           timezone: org.timezone,
           shopName: org.name,
+          portalLink: portalUrl(customer.portalToken),
         }),
         fromPhoneNumberId: org.whatsappPhoneNumberId,
       },
@@ -253,4 +256,68 @@ export async function sendConfirmationRequests(db: Db, now = new Date()) {
     sent++;
   }
   return sent;
+}
+
+/**
+ * Remarca um atendimento. Se o horário antigo ainda estiver no futuro (com
+ * antecedência mínima), ele vira vaga e entra em recuperação automaticamente.
+ */
+export async function rescheduleAppointment(
+  db: Db,
+  organizationId: string,
+  appointmentId: string,
+  input: { startsAt: Date; barberId?: string },
+  now = new Date(),
+) {
+  if (input.barberId) await assertBarber(db, organizationId, input.barberId);
+  let freed: { barberId: string; serviceId: string; startsAt: Date; endsAt: Date; priceCents: number; id: string } | null = null;
+  try {
+    freed = await db.transaction(async (tx) => {
+      const [appt] = await tx
+        .select()
+        .from(appointments)
+        .where(and(eq(appointments.id, appointmentId), eq(appointments.organizationId, organizationId)))
+        .for("update");
+      if (!appt || !["scheduled", "confirmed"].includes(appt.status)) throw new DomainError("Esse atendimento não pode ser remarcado");
+      if (input.startsAt <= now) throw new DomainError("Escolha um horário no futuro");
+      const endsAt = addMinutes(input.startsAt, (appt.endsAt.getTime() - appt.startsAt.getTime()) / 60_000);
+      const barberId = input.barberId ?? appt.barberId;
+      await tx
+        .update(appointments)
+        .set({ startsAt: input.startsAt, endsAt, barberId, status: "scheduled", confirmationRequestedAt: null, confirmedAt: null })
+        .where(eq(appointments.id, appt.id));
+      await emit(tx, organizationId, "appointment.rescheduled", {
+        appointmentId: appt.id,
+        from: appt.startsAt.toISOString(),
+        to: input.startsAt.toISOString(),
+      });
+      return appt;
+    });
+  } catch (err) {
+    if (isOverlapViolation(err)) throw new DomainError("O barbeiro já tem atendimento no novo horário");
+    throw err;
+  }
+  // Horário antigo liberado: tenta recuperar (se não colidir com o novo).
+  if (freed && (freed.startsAt.getTime() - now.getTime()) / 60_000 >= MIN_LEAD_MIN) {
+    const conflict = await hasConflict(db, organizationId, freed.barberId, freed.startsAt, freed.endsAt);
+    if (!conflict) {
+      const [slot] = await db
+        .insert(openSlots)
+        .values({
+          organizationId,
+          barberId: freed.barberId,
+          serviceId: freed.serviceId,
+          startsAt: freed.startsAt,
+          endsAt: freed.endsAt,
+          priceCents: freed.priceCents,
+          origin: "cancellation",
+          sourceAppointmentId: freed.id,
+        })
+        .returning();
+      await emit(db, organizationId, "slot.opened", { slotId: slot.id, appointmentId: freed.id, origin: "reschedule" });
+      await startCampaign(db, slot.id, now);
+      return { freedSlotId: slot.id };
+    }
+  }
+  return { freedSlotId: null };
 }

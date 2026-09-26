@@ -4,11 +4,13 @@
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { appointments, barbers, customers, services } from "@/db/schema";
+import { appointments, barbers, customers, openSlots, services } from "@/db/schema";
 import { normalizePhone } from "@/lib/format";
 import { addMinutes } from "@/lib/time";
 import { cancelAppointment, setAppointmentOutcome } from "@/modules/appointments/service";
 import { isOverlapViolation } from "@/modules/bookings/claim";
+import { checkBarberLimit } from "@/modules/billing/service";
+import { closeSlot } from "@/modules/campaigns/engine";
 import { emit } from "@/modules/events";
 
 export const externalAppointmentSchema = z.object({
@@ -49,6 +51,9 @@ async function resolveBarber(db: Db, orgId: string, b: ExternalAppointment["barb
     if (b.external_id && !byName.externalId) await db.update(barbers).set({ externalId: b.external_id }).where(eq(barbers.id, byName.id));
     return byName;
   }
+  // Barbeiro novo vindo da integração respeita o limite do plano, como no painel.
+  const limit = await checkBarberLimit(db, orgId);
+  if (limit) throw new Error(limit);
   const [created] = await db.insert(barbers).values({ organizationId: orgId, name: b.name, externalId: b.external_id ?? null }).returning();
   return created;
 }
@@ -127,6 +132,30 @@ export async function syncAppointment(db: Db, orgId: string, input: ExternalAppo
       return { ...base, ok: true, action: "created", appointment_id: created.id };
     }
 
+    // O sistema de origem "descancelou": reativa, desde que a vaga não tenha
+    // sido preenchida por outro cliente nesse meio tempo.
+    if (existing.status === "cancelled" && input.status !== "cancelled") {
+      const [recovery] = await db
+        .select()
+        .from(openSlots)
+        .where(and(eq(openSlots.organizationId, orgId), eq(openSlots.sourceAppointmentId, existing.id), eq(openSlots.status, "open")));
+      if (recovery) await closeSlot(db, orgId, recovery.id, now);
+      await db
+        .update(appointments)
+        .set({
+          status: input.status,
+          cancelledAt: null,
+          startsAt: input.starts_at,
+          endsAt,
+          barberId: barber.id,
+          serviceId: service.id,
+          customerId,
+        })
+        .where(eq(appointments.id, existing.id));
+      await emit(db, orgId, "integration.appointment_synced", { appointmentId: existing.id, source: input.source, action: "reactivated" });
+      return { ...base, ok: true, action: "updated", appointment_id: existing.id };
+    }
+
     if (input.status === "cancelled") {
       const slotId = await cancelAppointment(db, orgId, existing.id, { by: "customer", now });
       return { ...base, ok: true, action: "cancelled", appointment_id: existing.id, recovery_slot_id: slotId };
@@ -145,7 +174,9 @@ export async function syncAppointment(db: Db, orgId: string, input: ExternalAppo
     }
     return { ...base, ok: true, action: "unchanged", appointment_id: existing.id };
   } catch (err) {
-    if (isOverlapViolation(err)) return { ...base, ok: false, error: "conflito: o barbeiro já tem atendimento nesse horário" };
+    if (isOverlapViolation(err)) {
+      return { ...base, ok: false, error: "conflito: o barbeiro já tem atendimento nesse horário (a vaga pode ter sido preenchida por outro cliente)" };
+    }
     return { ...base, ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }

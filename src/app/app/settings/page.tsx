@@ -1,5 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { CopyButton } from "@/components/copy-button";
+import { SubmitButton } from "@/components/submit-button";
 import { Alert, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Table, Td, Th } from "@/components/ui";
 import { db } from "@/db";
 import { apiKeys } from "@/db/schema";
@@ -66,7 +68,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/app/set
             </Field>
           </div>
         </Card>
-        <Button>Salvar</Button>
+        <SubmitButton pendingText="Salvando…">Salvar</SubmitButton>
       </form>
 
       <Card id="integracoes" className="mt-8 max-w-2xl">
@@ -77,7 +79,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/app/set
         {newKey && (
           <div className="p-5 pb-0">
             <Alert tone="green">
-              Nova chave (copie agora, ela não será mostrada de novo):
+              <div className="flex items-center justify-between gap-2">
+                <span>Nova chave (copie agora, ela não será mostrada de novo):</span>
+                <CopyButton value={newKey} label="Copiar" />
+              </div>
               <code className="mt-2 block rounded bg-white p-2 font-mono text-xs break-all">{newKey}</code>
             </Alert>
           </div>
@@ -96,7 +101,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/app/set
                   <Td className="text-right">
                     <form action={revokeApiKeyAction}>
                       <input type="hidden" name="id" value={k.id} />
-                      <Button size="sm" variant="ghost">Revogar</Button>
+                      <SubmitButton size="sm" variant="ghost" confirm="Revogar esta chave? Integrações que a usam vão parar de funcionar." pendingText="Revogando…">
+                        Revogar
+                      </SubmitButton>
                     </form>
                   </Td>
                 </tr>

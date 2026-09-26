@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { barbers, services, users } from "@/db/schema";
+import { barbers, users } from "@/db/schema";
 import { str } from "@/lib/actions";
 import { normalizePhone } from "@/lib/format";
 import { hashPassword } from "@/modules/auth/password";
@@ -29,15 +29,17 @@ export async function addBarberAction(form: FormData) {
   revalidatePath("/app/barbers");
 }
 
-export async function updateBarberPhoneAction(form: FormData) {
+export async function updateBarberAction(form: FormData) {
   const { org } = await requireOwner();
+  const name = str(form, "name");
   const raw = str(form, "phone");
   const phone = phoneOrNull(raw);
+  if (!name) redirect("/app/barbers?error=Informe o nome");
   if (raw && !phone) redirect("/app/barbers?error=Telefone inválido");
   try {
     await db
       .update(barbers)
-      .set({ phone })
+      .set({ name, phone })
       .where(and(eq(barbers.id, str(form, "id")), eq(barbers.organizationId, org.id)));
   } catch {
     redirect("/app/barbers?error=Esse telefone já está em outro barbeiro");
@@ -86,24 +88,4 @@ export async function inviteBarberAction(form: FormData) {
     maxAge: 120,
   });
   redirect("/app/barbers?invited=1");
-}
-
-export async function addServiceAction(form: FormData) {
-  const { org } = await requireOwner();
-  const name = str(form, "name");
-  const durationMin = Number(str(form, "duration"));
-  const priceCents = Math.round(Number(str(form, "price").replace(",", ".")) * 100);
-  if (name && durationMin > 0 && priceCents >= 0) {
-    await db.insert(services).values({ organizationId: org.id, name, durationMin, priceCents });
-  }
-  revalidatePath("/app/services");
-}
-
-export async function toggleServiceAction(form: FormData) {
-  const { org } = await requireOwner();
-  await db
-    .update(services)
-    .set({ active: not(services.active) })
-    .where(and(eq(services.id, str(form, "id")), eq(services.organizationId, org.id)));
-  revalidatePath("/app/services");
 }
