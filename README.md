@@ -121,7 +121,7 @@ Todo o trabalho assíncrono é idempotente e passa por `tick()`
 (`src/modules/tick.ts`). Nada depende de uma requisição HTTP aberta: o estado
 das campanhas (`current_wave`, `next_wave_at`) fica no banco.
 
-- Produção: Vercel Cron chama `GET /api/cron/tick` com `Authorization: Bearer $CRON_SECRET` (ver `vercel.json`). Cron por minuto exige plano Pro; outra opção é um cron externo.
+- Produção: Vercel Cron chama `GET /api/cron/tick` com `Authorization: Bearer $CRON_SECRET` (ver `vercel.json`). O plano Hobby da Vercel só aceita cron 1x/dia — `vercel.json` já vem configurado assim (`0 8 * * *`) para não travar o deploy, mas nesse ritmo as campanhas praticamente não avançam. Para o produto funcionar de verdade sem o plano Pro (US$20/mês, cron por minuto), use um cron externo gratuito (ex.: [cron-job.org](https://cron-job.org)) chamando `GET https://SEU_APP/api/cron/tick` a cada minuto com o header `Authorization: Bearer $CRON_SECRET`.
 - Local: `npm run worker`.
 
 A primeira onda sai na hora, dentro da própria ação de cancelar.
