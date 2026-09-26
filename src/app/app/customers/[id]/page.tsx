@@ -1,0 +1,216 @@
+import { and, desc, eq, sql } from "drizzle-orm";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { isUuid } from "@/lib/format";
+import { AppointmentStatus, OfferStatus } from "@/components/status";
+import { Alert, Badge, Card, CardHeader, Empty, Field, Input, PageHeader, Table, Td, Textarea, Th } from "@/components/ui";
+import { CopyButton } from "@/components/copy-button";
+import { SubmitButton } from "@/components/submit-button";
+import { db } from "@/db";
+import { appointments, barbers, customers, offers, services } from "@/db/schema";
+import { formatPhone, percent } from "@/lib/format";
+import { formatDayLabel, formatTime } from "@/lib/time";
+import { requireOwner } from "@/modules/auth/session";
+import { deleteCustomerAction, updateCustomerAction } from "./actions";
+
+export default async function CustomerPage({ params, searchParams }: PageProps<"/app/customers/[id]">) {
+  const { org } = await requireOwner();
+  const { id } = await params;
+  const sp = await searchParams;
+  const tz = org.timezone;
+  if (!isUuid(id)) notFound();
+
+  const [customer] = await db
+    .select()
+    .from(customers)
+    .where(and(eq(customers.id, id), eq(customers.organizationId, org.id)));
+  if (!customer || customer.deletedAt) notFound();
+
+  const [stats] = (await db.execute(sql`
+    WITH visits AS (
+      SELECT starts_at,
+             extract(epoch FROM starts_at - lag(starts_at) OVER (ORDER BY starts_at)) / 86400 AS gap
+      FROM appointments
+      WHERE organization_id = ${org.id} AND customer_id = ${id} AND status = 'completed'
+    )
+    SELECT count(*)::int AS visits, max(starts_at) AS last_visit,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY gap) AS median_gap
+    FROM visits`)) as unknown as { visits: number; last_visit: Date | null; median_gap: number | null }[];
+
+  const now = new Date();
+  const upcoming = await db
+    .select({ appointment: appointments, barber: barbers, service: services })
+    .from(appointments)
+    .innerJoin(barbers, eq(barbers.id, appointments.barberId))
+    .innerJoin(services, eq(services.id, appointments.serviceId))
+    .where(
+      and(
+        eq(appointments.organizationId, org.id),
+        eq(appointments.customerId, id),
+        sql`${appointments.status} IN ('scheduled', 'confirmed')`,
+      ),
+    )
+    .orderBy(appointments.startsAt);
+
+  const past = await db
+    .select({ appointment: appointments, barber: barbers, service: services })
+    .from(appointments)
+    .innerJoin(barbers, eq(barbers.id, appointments.barberId))
+    .innerJoin(services, eq(services.id, appointments.serviceId))
+    .where(
+      and(
+        eq(appointments.organizationId, org.id),
+        eq(appointments.customerId, id),
+        sql`${appointments.status} NOT IN ('scheduled', 'confirmed')`,
+      ),
+    )
+    .orderBy(desc(appointments.startsAt))
+    .limit(20);
+
+  const offerRows = await db
+    .select()
+    .from(offers)
+    .where(and(eq(offers.organizationId, org.id), eq(offers.customerId, id)))
+    .orderBy(desc(offers.sentAt))
+    .limit(20);
+
+  const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const portalLink = `${appUrl}/c/${customer.portalToken}`;
+
+  return (
+    <>
+      <PageHeader
+        title={customer.name}
+        description={formatPhone(customer.phone)}
+        action={customer.optedIn ? <Badge tone="green">Aceita avisos</Badge> : <Badge tone={customer.optedOutAt ? "red" : "slate"}>{customer.optedOutAt ? "Pediu p/ sair" : "Sem opt-in"}</Badge>}
+      />
+      <div className="mb-4">
+        <Link href="/app/customers" className="text-sm text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline">
+          ← Voltar para clientes
+        </Link>
+      </div>
+      {typeof sp.error === "string" && <div className="mb-4"><Alert>{sp.error}</Alert></div>}
+      {typeof sp.saved === "string" && <div className="mb-4"><Alert tone="green">Cliente atualizado.</Alert></div>}
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="space-y-6 xl:col-span-2">
+          <Card>
+            <CardHeader
+              title="Resumo"
+              subtitle={`${stats?.visits ?? 0} atendimentos concluídos${stats?.last_visit ? ` · última visita ${formatDayLabel(new Date(stats.last_visit), tz, now)}` : ""}${stats?.median_gap ? ` · ciclo de ${Math.round(stats.median_gap)} dias` : ""}`}
+            />
+          </Card>
+
+          <Card>
+            <CardHeader title="Próximos horários" />
+            {upcoming.length === 0 ? (
+              <Empty>Sem horários futuros.</Empty>
+            ) : (
+              <Table>
+                <thead><tr><Th>Quando</Th><Th>Barbeiro</Th><Th>Serviço</Th><Th>Status</Th><Th /></tr></thead>
+                <tbody>
+                  {upcoming.map((r) => (
+                    <tr key={r.appointment.id}>
+                      <Td>{formatDayLabel(r.appointment.startsAt, tz, now)} · {formatTime(r.appointment.startsAt, tz)}</Td>
+                      <Td>{r.barber.name}</Td>
+                      <Td>{r.service.name}</Td>
+                      <Td><AppointmentStatus status={r.appointment.status} /></Td>
+                      <Td>{r.appointment.source !== "manual" && <Badge tone="green">Recuperado</Badge>}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader title="Últimos atendimentos" subtitle="Até 20 mais recentes" />
+            {past.length === 0 ? (
+              <Empty>Sem atendimentos anteriores.</Empty>
+            ) : (
+              <Table>
+                <thead><tr><Th>Quando</Th><Th>Barbeiro</Th><Th>Serviço</Th><Th>Status</Th><Th /></tr></thead>
+                <tbody>
+                  {past.map((r) => (
+                    <tr key={r.appointment.id}>
+                      <Td>{formatDayLabel(r.appointment.startsAt, tz, now)} · {formatTime(r.appointment.startsAt, tz)}</Td>
+                      <Td>{r.barber.name}</Td>
+                      <Td>{r.service.name}</Td>
+                      <Td><AppointmentStatus status={r.appointment.status} /></Td>
+                      <Td>{r.appointment.source !== "manual" && <Badge tone="green">Recuperado</Badge>}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader title="Ofertas de vaga" subtitle="Até 20 mais recentes" />
+            {offerRows.length === 0 ? (
+              <Empty>Nenhuma oferta enviada ainda.</Empty>
+            ) : (
+              <Table>
+                <thead><tr><Th>Campanha</Th><Th>Status</Th><Th>Score</Th></tr></thead>
+                <tbody>
+                  {offerRows.map((o) => (
+                    <tr key={o.id}>
+                      <Td>{formatDayLabel(o.sentAt, tz, now)} · {formatTime(o.sentAt, tz)}</Td>
+                      <Td><OfferStatus status={o.status} /></Td>
+                      <Td className="tabular">{percent(o.score)}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader title="Editar cliente" />
+            <form action={updateCustomerAction} className="space-y-3 p-5">
+              <input type="hidden" name="id" value={customer.id} />
+              <Field label="Nome"><Input name="name" defaultValue={customer.name} required /></Field>
+              <Field label="WhatsApp"><Input name="phone" defaultValue={formatPhone(customer.phone)} required /></Field>
+              <Field label="Notas"><Textarea name="notes" defaultValue={customer.notes ?? ""} rows={4} /></Field>
+              <SubmitButton pendingText="Salvando…">Salvar</SubmitButton>
+            </form>
+          </Card>
+
+          <Card>
+            <CardHeader title="Link Meus horários" subtitle="Página onde o cliente vê e cancela os próprios horários" />
+            <div className="space-y-2 p-5">
+              <div className="flex items-center gap-2">
+                <code className="flex-1 truncate rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">{portalLink}</code>
+                <CopyButton value={portalLink} />
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader title="LGPD" />
+            <div className="space-y-3 p-5">
+              <a
+                href={`/app/customers/${customer.id}/export`}
+                className="block text-sm font-medium text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline"
+              >
+                Exportar dados (JSON)
+              </a>
+              <form action={deleteCustomerAction}>
+                <input type="hidden" name="id" value={customer.id} />
+                <SubmitButton
+                  variant="danger"
+                  pendingText="Excluindo…"
+                  confirm="Excluir os dados pessoais deste cliente? Isso não pode ser desfeito."
+                >
+                  Excluir dados do cliente
+                </SubmitButton>
+              </form>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}

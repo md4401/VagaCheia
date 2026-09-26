@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --color-brand: #0f172a;
+  --color-recovered: #16a34a;
+  --color-recovered-soft: #dcfce7;
+}
+
+body {
+  background: #f6f7f9;
+  color: #0f172a;
+}
+
+/* Números alinhados em tabelas e métricas */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
