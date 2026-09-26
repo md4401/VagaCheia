@@ -6,10 +6,10 @@ import { db } from "@/db";
 import { appointments, barbers, campaigns, openSlots, services } from "@/db/schema";
 import { formatMoney } from "@/lib/format";
 import { formatDayLabel, formatTime } from "@/lib/time";
-import { requireUser } from "@/modules/auth/session";
+import { requireOwner } from "@/modules/auth/session";
 
 export default async function CampaignsPage() {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   const now = new Date();
   const rows = await db
     .select({

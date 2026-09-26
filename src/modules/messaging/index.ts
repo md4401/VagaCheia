@@ -10,7 +10,8 @@ export function getProvider(): MessagingProvider {
 
 export type SendInput = {
   organizationId: string;
-  customerId: string;
+  /** null quando o destinatário é um barbeiro */
+  customerId: string | null;
   kind: string;
   message: OutboundMessage;
 };
@@ -30,6 +31,7 @@ export async function sendMessage(db: DbOrTx, input: SendInput, provider = getPr
     .values({
       organizationId: input.organizationId,
       customerId: input.customerId,
+      phone: input.message.to,
       direction: "out",
       kind: input.kind,
       body: input.message.body,
@@ -45,13 +47,14 @@ export async function sendMessage(db: DbOrTx, input: SendInput, provider = getPr
 
 export async function recordInbound(
   db: DbOrTx,
-  input: { organizationId: string; customerId: string | null; body: string; provider: string; providerMessageId?: string },
+  input: { organizationId: string; customerId: string | null; phone: string; body: string; provider: string; providerMessageId?: string },
 ) {
   await db
     .insert(messages)
     .values({
       organizationId: input.organizationId,
       customerId: input.customerId,
+      phone: input.phone,
       direction: "in",
       kind: "reply",
       body: input.body,

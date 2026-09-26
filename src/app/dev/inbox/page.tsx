@@ -1,13 +1,13 @@
 // Simulador de WhatsApp para desenvolvimento e demonstração: mostra as mensagens
 // que o sistema "enviou" e deixa responder como se fosse o cliente.
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { connection } from "next/server";
 import { ArrowLeft, FastForward, Send } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button, cn } from "@/components/ui";
 import { db } from "@/db";
-import { customers, messages, offers } from "@/db/schema";
+import { barbers, messages, offers } from "@/db/schema";
 import { devInboxEnabled } from "@/lib/dev";
 import { formatPhone } from "@/lib/format";
 import { formatTime } from "@/lib/time";
@@ -21,28 +21,32 @@ export default async function DevInboxPage({ searchParams }: PageProps<"/dev/inb
   const sp = await searchParams;
   const tz = org.timezone;
 
-  const threads = await db
-    .select({
-      id: customers.id,
-      name: customers.name,
-      phone: customers.phone,
-      last: sql<Date>`max(${messages.createdAt})`.mapWith((v) => new Date(v)),
-      count: sql<number>`count(*)::int`,
-    })
-    .from(messages)
-    .innerJoin(customers, eq(customers.id, messages.customerId))
-    .where(eq(messages.organizationId, org.id))
-    .groupBy(customers.id)
-    .orderBy(desc(sql`max(${messages.createdAt})`))
-    .limit(50);
+  // Conversas por telefone: clientes e barbeiros (modo "vagou 16h").
+  const threads = (await db.execute(sql`
+    SELECT m.phone,
+           coalesce(c.name, b.name, m.phone) AS name,
+           (b.id IS NOT NULL) AS is_barber,
+           max(m.created_at) AS last,
+           count(*)::int AS count
+    FROM messages m
+    LEFT JOIN customers c ON c.organization_id = m.organization_id AND c.phone = m.phone
+    LEFT JOIN barbers b ON b.organization_id = m.organization_id AND b.phone = m.phone
+    WHERE m.organization_id = ${org.id} AND m.phone IS NOT NULL
+    GROUP BY m.phone, c.name, b.name, b.id
+    ORDER BY max(m.created_at) DESC
+    LIMIT 50`)) as unknown as { phone: string; name: string; is_barber: boolean; last: Date; count: number }[];
+  const barberRows = await db
+    .select({ name: barbers.name, phone: barbers.phone })
+    .from(barbers)
+    .where(and(eq(barbers.organizationId, org.id), isNotNull(barbers.phone)));
 
-  const selectedId = typeof sp.c === "string" ? sp.c : threads[0]?.id;
-  const selected = threads.find((t) => t.id === selectedId);
+  const selectedPhone = typeof sp.p === "string" ? sp.p : threads[0]?.phone;
+  const selected = threads.find((t) => t.phone === selectedPhone);
   const chat = selected
     ? await db
         .select()
         .from(messages)
-        .where(and(eq(messages.organizationId, org.id), eq(messages.customerId, selected.id)))
+        .where(and(eq(messages.organizationId, org.id), eq(messages.phone, selected.phone)))
         .orderBy(asc(messages.createdAt))
     : [];
   // Status de cada oferta, para mostrar no balão e desabilitar botões que já não valem.
@@ -69,22 +73,35 @@ export default async function DevInboxPage({ searchParams }: PageProps<"/dev/inb
           <h1 className="text-xl font-semibold">Simulador de WhatsApp</h1>
           <p className="text-sm text-slate-500">Mensagens do provedor “dev”. Responda como se fosse o cliente.</p>
         </div>
-        <form action={runNextWaveAction}>
-          <Button variant="secondary"><FastForward className="size-4" /> Rodar próxima onda agora</Button>
-        </form>
+        <div className="flex flex-wrap gap-2">
+          {barberRows.length > 0 && (
+            <form action={simulateReplyAction} className="flex gap-2">
+              <select name="phone" className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm">
+                {barberRows.map((b) => <option key={b.phone} value={b.phone!}>{b.name}</option>)}
+              </select>
+              <input name="text" defaultValue="vagou 18h" className="h-9 w-32 rounded-lg border border-slate-200 bg-white px-2 text-sm" />
+              <Button variant="secondary">Barbeiro avisa vaga</Button>
+            </form>
+          )}
+          <form action={runNextWaveAction}>
+            <Button variant="secondary"><FastForward className="size-4" /> Rodar próxima onda agora</Button>
+          </form>
+        </div>
       </div>
 
       <div className="mx-auto grid max-w-5xl gap-4 md:grid-cols-[280px_1fr]">
         <ul className="max-h-[70vh] overflow-y-auto rounded-xl border border-slate-200 bg-white">
           {threads.length === 0 && <li className="p-6 text-sm text-slate-500">Nenhuma mensagem ainda. Cancele um horário na agenda.</li>}
           {threads.map((t) => (
-            <li key={t.id}>
+            <li key={t.phone}>
               <Link
-                href={`/dev/inbox?c=${t.id}`}
-                className={cn("block border-b border-slate-100 px-4 py-3 hover:bg-slate-50", t.id === selectedId && "bg-slate-100")}
+                href={`/dev/inbox?p=${t.phone}`}
+                className={cn("block border-b border-slate-100 px-4 py-3 hover:bg-slate-50", t.phone === selectedPhone && "bg-slate-100")}
               >
-                <p className="text-sm font-medium">{t.name}</p>
-                <p className="text-xs text-slate-500">{formatPhone(t.phone)} · {t.count} msgs · {formatTime(t.last, tz)}</p>
+                <p className="text-sm font-medium">
+                  {t.name} {t.is_barber && <span className="ml-1 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] text-white">barbeiro</span>}
+                </p>
+                <p className="text-xs text-slate-500">{formatPhone(t.phone)} · {t.count} msgs · {formatTime(new Date(t.last), tz)}</p>
               </Link>
             </li>
           ))}
@@ -94,7 +111,7 @@ export default async function DevInboxPage({ searchParams }: PageProps<"/dev/inb
           <div className="mx-auto flex h-[70vh] w-full max-w-md flex-col overflow-hidden rounded-[2rem] border-8 border-slate-900 bg-[#efeae2]">
             <div className="bg-[#075e54] px-4 py-3 text-white">
               <p className="text-sm font-semibold">{org.name}</p>
-              <p className="text-xs opacity-80">para {selected.name}</p>
+              <p className="text-xs opacity-80">conversa com {selected.name}</p>
             </div>
             <div className="flex-1 space-y-2 overflow-y-auto p-3">
               {chat.map((m) => (

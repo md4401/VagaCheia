@@ -1,24 +1,42 @@
 "use client";
 
-import { CalendarDays, Clock, LayoutDashboard, Megaphone, Scissors, Settings, Smartphone, Tag, Users } from "lucide-react";
+import {
+  BarChart3,
+  CalendarDays,
+  Clock,
+  CreditCard,
+  LayoutDashboard,
+  Megaphone,
+  Scissors,
+  Settings,
+  Smartphone,
+  Tag,
+  UserRound,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "./ui";
 
-const items = [
+const ownerItems = [
   { href: "/app", label: "Dashboard", icon: LayoutDashboard },
   { href: "/app/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/app/campaigns", label: "Campanhas", icon: Megaphone },
   { href: "/app/waitlist", label: "Lista de espera", icon: Clock },
   { href: "/app/customers", label: "Clientes", icon: Users },
+  { href: "/app/reports", label: "Relatórios", icon: BarChart3 },
   { href: "/app/barbers", label: "Barbeiros", icon: Scissors },
   { href: "/app/services", label: "Serviços", icon: Tag },
+  { href: "/app/billing", label: "Assinatura", icon: CreditCard },
   { href: "/app/settings", label: "Configurações", icon: Settings },
 ];
+const myAgenda = { href: "/app/me", label: "Minha agenda", icon: UserRound };
+const devInbox = { href: "/dev/inbox", label: "WhatsApp (simulador)", icon: Smartphone };
 
-export function Nav({ showDevInbox }: { showDevInbox: boolean }) {
+export function Nav({ role, hasBarber, showDevInbox }: { role: "owner" | "barber"; hasBarber: boolean; showDevInbox: boolean }) {
   const pathname = usePathname();
-  const all = showDevInbox ? [...items, { href: "/dev/inbox", label: "WhatsApp (simulador)", icon: Smartphone }] : items;
+  const items = role === "barber" ? [myAgenda] : hasBarber ? [ownerItems[0], myAgenda, ...ownerItems.slice(1)] : ownerItems;
+  const all = showDevInbox ? [...items, devInbox] : items;
   return (
     <nav className="flex gap-1 overflow-x-auto px-3 lg:flex-col lg:overflow-visible">
       {all.map(({ href, label, icon: Icon }) => {

@@ -23,7 +23,16 @@ recuperada, separando o que é **receita nova** do que é só **antecipação**.
 | **Revenue Attribution** | Trilha `vaga aberta → campanha → onda → clique → reserva → receita` por campanha. Receita separada em incremental × antecipada. |
 | **Dashboard** | Ocupação, recuperado hoje/mês, taxa de recuperação, funil, tempo médio para preencher e gráfico de 6 meses. |
 | **Base** | Cadastro/login, multi-tenant por `organization_id`, barbeiros, serviços, clientes (com importação colando da planilha), configurações. |
-| **Simulador** | `/dev/inbox` mostra as mensagens "enviadas" e permite responder como cliente. Serve para demonstrar sem conta na Meta. |
+| **Simulador** | `/dev/inbox` mostra as mensagens "enviadas" e permite responder como cliente (ou como barbeiro). Serve para demonstrar sem conta na Meta. |
+| **Visão do barbeiro** | Login próprio (convite pelo dono), "Minha agenda" com próximo atendimento, resumo do dia, horários recuperados e botão para avisar vaga livre. |
+| **Modo sem agenda** | O barbeiro manda "vagou 16h" ou "livre amanhã 10h30 barba" para o WhatsApp da barbearia e a vaga é aberta. Quando alguém reserva, ele recebe "Horário recuperado!". |
+| **Integrações** | API `POST /api/v1/appointments` com chave por barbearia, para sincronizar Trinks/AppBarber/planilha/Zapier. É idempotente, e um cancelamento sincronizado vira campanha. |
+| **Importação de histórico** | Colar "data; hora; cliente; telefone; barbeiro; serviço" dá ao ranking o ciclo de cada cliente desde o primeiro dia. |
+| **Grupo de controle** | X% dos clientes nunca recebem ofertas. Relatórios comparam a receita por cliente desde que o controle foi ligado. É a prova de receita incremental. |
+| **Relatórios** | Grupo de controle, recuperação por barbeiro, por origem da vaga e conversão por onda. |
+| **Assinatura** | Planos Start/Pro/Business, 30 dias de teste, assinatura recorrente do Mercado Pago com webhook assinado, limite de barbeiros por plano. Com o teste vencido, as campanhas pausam (sem perder dados). |
+| **E-mail** | Boas-vindas, convite do barbeiro e relatório semanal (segunda às 8h) com a receita recuperada e o ROI do plano, via Resend. |
+| **Observabilidade** | Sentry (servidor, navegador, cron/worker) e PostHog (eventos de domínio no servidor e pageviews no painel). Tudo desligado sem chave. |
 
 ## Rodando localmente
 
@@ -38,7 +47,7 @@ npm run dev                   # http://localhost:3000
 npm run worker                # outro terminal: ondas das campanhas + confirmações
 ```
 
-Login de demonstração: **demo@vagacheia.com / demo1234**
+Logins de demonstração: **demo@vagacheia.com / demo1234** (dono) e **lucas@vagacheia.com / demo1234** (barbeiro)
 
 Roteiro de demo (5 minutos):
 
@@ -48,7 +57,12 @@ Roteiro de demo (5 minutos):
 4. **Campanhas** → veja os candidatos, os motivos do score e a linha do tempo.
 5. **Dashboard** → "Recuperado hoje" subiu.
 
-"Rodar próxima onda agora" no simulador pula a espera entre ondas.
+"Rodar próxima onda agora" no simulador pula a espera entre ondas. "Barbeiro avisa vaga"
+simula o barbeiro mandando "vagou 18h" pelo WhatsApp.
+
+Mensagens proativas só saem dentro da janela de envio (padrão 8h–21h). Fora dela,
+a onda fica agendada para a abertura da janela. Para testar à noite, ajuste em
+Configurações.
 
 ### Scripts
 
@@ -60,7 +74,7 @@ Roteiro de demo (5 minutos):
 | `npm run db:seed` | Dados de demonstração |
 | `npm run db:reset` | Recria o banco local do zero (só dev) |
 | `npm test` | Vitest: unidade + integração com Postgres real (`vagacheia_test`) |
-| `npx playwright test` | E2E sobre o app rodando com o seed |
+| `npx playwright test` | E2E sobre o app rodando com o seed e `ENABLE_DEV_INBOX=1` |
 | `npm run lint` / `typecheck` | ESLint / TypeScript |
 
 Os testes de integração usam `TEST_DATABASE_URL`, que por padrão é
@@ -134,6 +148,13 @@ Para não receber mais avisos de vaga, responda PARAR.
 Oi, {{1}}! Lembrete: seu horário é {{2}} às {{3}} com o {{4}}. Você confirma?
 ```
 
+**`vaga_recuperada`** (categoria Utilidade, para o barbeiro)
+```
+Horário recuperado! {{1}} reservou {{2}} às {{3}} ({{4}}).
+```
+
+Para o modo "vagou 16h", cadastre o WhatsApp de cada barbeiro em **Barbeiros**.
+
 5. Defina `MESSAGING_PROVIDER=whatsapp`.
 
 Os payloads dos botões (`book:<token>`, `confirm:<id>`…) são enviados pelo app a
@@ -144,6 +165,33 @@ Um ponto de atenção comercial: o número deve ser o da barbearia. Avalie o mod
 *coexistence* da Meta (app WhatsApp Business + Cloud API no mesmo número) e o
 Embedded Signup como Tech Provider para o onboarding.
 
+## Assinatura (Mercado Pago)
+
+1. Crie uma aplicação no Mercado Pago e pegue o `MP_ACCESS_TOKEN` de produção.
+2. Em Webhooks, aponte para `https://SEU_APP/api/billing/mercadopago`, assine o tópico **Planos e assinaturas** (`subscription_preapproval`) e copie a chave secreta para `MP_WEBHOOK_SECRET`.
+3. Em **Assinatura**, o dono escolhe o plano e é levado ao checkout do Mercado Pago. O webhook atualiza o status: `authorized` → ativa, `paused` → pagamento pendente (5 dias de tolerância), `cancelled` → cancelada.
+
+Sem `MP_ACCESS_TOKEN`, "Assinar" ativa o plano direto (modo dev). Os preços ficam em
+`src/modules/billing/plans.ts`.
+
+## API de integração
+
+Crie uma chave em **Configurações → Integrações** e envie:
+
+```bash
+curl -X POST https://SEU_APP/api/v1/appointments \
+  -H "Authorization: Bearer vc_live_..." -H "Content-Type: application/json" \
+  -d '{"source":"trinks","external_id":"ag-123","starts_at":"2026-09-25T16:00:00-03:00",
+       "status":"scheduled","barber":{"external_id":"p-7","name":"Lucas"},
+       "service":{"name":"Corte","duration_min":40,"price_cents":6000},
+       "customer":{"name":"Pedro","phone":"11999990000","opted_in":true}}'
+```
+
+- Reenviar o mesmo `external_id` atualiza (idempotente). `"status":"cancelled"` cancela e dispara a recuperação da vaga.
+- Aceita `{"appointments":[...]}` com até 500 itens, o que serve para importar histórico.
+- Barbeiros e serviços são casados por `external_id` ou nome; os que não existem são criados (serviço novo exige `duration_min` e `price_cents`).
+- `opted_in` só deve ser `true` se o cliente consentiu receber mensagens.
+
 ## Deploy
 
 - **Banco:** qualquer Postgres 16 com `btree_gist` (o Supabase tem). Rode `npm run db:migrate` com a `DATABASE_URL` de produção. No Supabase, use a connection string do pooler em modo *transaction* para serverless.
@@ -152,8 +200,7 @@ Embedded Signup como Tech Provider para o onboarding.
 
 ## Próximos passos sugeridos
 
-- Visão do barbeiro (agenda pessoal, notificações): o papel `barber` já existe em `users`.
-- Cobrança (Mercado Pago), PostHog, Sentry, e-mails (Resend).
-- Integrações com agendas existentes (Trinks, AppBarber, Booksy…) ou um modo "sem agenda", em que o barbeiro só avisa "vagou 16h".
-- Grupo de controle nos pilotos, para medir receita incremental de verdade.
-- Substituir as regras do ranking por um modelo (LightGBM/CatBoost) quando houver dados suficientes em `offers`.
+- Conectores prontos para agendas específicas (Trinks, AppBarber, Booksy…) em cima da API `/api/v1/appointments`: depende do acesso à API de cada fornecedor.
+- Substituir as regras do ranking por um modelo (LightGBM/CatBoost) quando houver dados suficientes em `offers` (milhares de ofertas com resposta).
+- Onboarding do número pela Meta (Embedded Signup / coexistence) dentro do app.
+- Recuperação de senha por e-mail.

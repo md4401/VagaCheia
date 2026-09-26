@@ -11,6 +11,19 @@ async function login(page: Page) {
   await page.getByLabel("Senha").fill("demo1234");
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await allowSendingAnyTime(page);
+}
+
+/**
+ * A barbearia só envia mensagens na janela configurada (padrão 8h–21h). Para o
+ * teste não depender do relógio, abre a janela para o dia inteiro.
+ */
+async function allowSendingAnyTime(page: Page) {
+  await page.goto("/app/settings");
+  await page.locator('input[name="sendFromHour"]').fill("0");
+  await page.locator('input[name="sendUntilHour"]').fill("24");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Configurações salvas.")).toBeVisible();
 }
 
 /** Abre no simulador uma conversa com oferta ainda pendente. */
@@ -30,8 +43,9 @@ async function cancelUpcoming(page: Page) {
   await page.goto("/app/agenda");
   const cancel = page.locator('li[data-recovered="false"]').getByRole("button", { name: "Cancelar e recuperar vaga" });
   for (let day = 1; day <= 7; day++) {
+    const before = page.url();
     await page.getByRole("link", { name: "Próximo dia" }).click();
-    await page.waitForLoadState("networkidle");
+    await page.waitForURL((url) => url.toString() !== before);
     if (await cancel.count()) {
       await cancel.first().click();
       return;

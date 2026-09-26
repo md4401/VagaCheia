@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { appointments, barbers, campaigns, customers, openSlots, services } from "@/db/schema";
 import { formatMoney, formatPhone } from "@/lib/format";
 import { addMinutes, dateKey, dayRange, formatLongDate, formatTime, parseDateKey, zonedParts, zonedTime } from "@/lib/time";
-import { requireUser } from "@/modules/auth/session";
+import { requireOwner } from "@/modules/auth/session";
 import { MIN_LEAD_MIN } from "@/modules/ranking/waves";
 import {
   cancelAppointmentAction,
@@ -23,7 +23,7 @@ type Item =
   | { kind: "gap"; start: Date; end: Date };
 
 export default async function AgendaPage({ searchParams }: PageProps<"/app/agenda">) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   const sp = await searchParams;
   const tz = org.timezone;
   const now = new Date();

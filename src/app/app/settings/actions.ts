@@ -6,7 +6,9 @@ import { z } from "zod";
 import { db } from "@/db";
 import { organizations } from "@/db/schema";
 import { str } from "@/lib/actions";
-import { requireUser } from "@/modules/auth/session";
+import { cookies } from "next/headers";
+import { requireOwner } from "@/modules/auth/session";
+import { createApiKey, revokeApiKey } from "@/modules/integrations/api-keys";
 
 const hour = z.coerce.number().int().min(0).max(24);
 const schema = z
@@ -18,12 +20,13 @@ const schema = z
     sendUntilHour: hour,
     workDays: z.array(z.coerce.number().int().min(0).max(6)),
     whatsappPhoneNumberId: z.string().regex(/^\d*$/, "phone_number_id deve ter só números"),
+    holdoutPercent: z.coerce.number().int().min(0).max(50),
   })
   .refine((v) => v.closeHour > v.openHour, "O fechamento precisa ser depois da abertura")
   .refine((v) => v.sendUntilHour > v.sendFromHour, "A janela de envio precisa terminar depois de começar");
 
 export async function saveSettingsAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   const parsed = schema.safeParse({
     name: str(form, "name"),
     openHour: str(form, "openHour"),
@@ -32,16 +35,34 @@ export async function saveSettingsAction(form: FormData) {
     sendUntilHour: str(form, "sendUntilHour"),
     workDays: form.getAll("workDays"),
     whatsappPhoneNumberId: str(form, "whatsappPhoneNumberId"),
+    holdoutPercent: str(form, "holdoutPercent") || "0",
   });
   if (!parsed.success) redirect(`/app/settings?error=${encodeURIComponent(parsed.error.issues[0].message)}`);
   const v = parsed.data;
+  // Mudar a % redistribui os grupos: o experimento recomeça do zero.
+  const holdoutStartedAt =
+    v.holdoutPercent === 0 ? null : v.holdoutPercent !== org.holdoutPercent ? new Date() : org.holdoutStartedAt;
   try {
     await db
       .update(organizations)
-      .set({ ...v, whatsappPhoneNumberId: v.whatsappPhoneNumberId || null })
+      .set({ ...v, holdoutStartedAt, whatsappPhoneNumberId: v.whatsappPhoneNumberId || null })
       .where(eq(organizations.id, org.id));
   } catch {
     redirect("/app/settings?error=Esse número de WhatsApp já está ligado a outra barbearia");
   }
   redirect("/app/settings?saved=1");
+}
+
+export async function createApiKeyAction(form: FormData) {
+  const { org } = await requireOwner();
+  const key = await createApiKey(db, org.id, str(form, "name") || "Integração");
+  // Mostrada uma única vez, via cookie curto (nunca na URL).
+  (await cookies()).set("vc_new_key", key, { httpOnly: true, sameSite: "strict", path: "/app/settings", maxAge: 120 });
+  redirect("/app/settings?key=1#integracoes");
+}
+
+export async function revokeApiKeyAction(form: FormData) {
+  const { org } = await requireOwner();
+  await revokeApiKey(db, org.id, str(form, "id"));
+  redirect("/app/settings#integracoes");
 }

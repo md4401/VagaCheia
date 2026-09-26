@@ -118,3 +118,32 @@ export function optOutAckMessage(to: string): OutboundMessage {
 export function optInAckMessage(to: string): OutboundMessage {
   return { to, body: "Oba! Você voltará a receber avisos de vagas.", buttons: [] };
 }
+
+export function barberSlotOpenedMessage(to: string, info: { day: string; time: string; serviceName: string }): OutboundMessage {
+  return {
+    to,
+    body: `Beleza! Abri a vaga ${info.day} às ${info.time} (${info.serviceName}) e já estou chamando os clientes. Te aviso quando alguém reservar. 💈`,
+    buttons: [],
+  };
+}
+
+export function barberCommandErrorMessage(to: string, reason: string): OutboundMessage {
+  return {
+    to,
+    body: `Não consegui abrir essa vaga: ${reason}\n\nExemplos: "vagou 16h", "livre amanhã 10h30 barba".`,
+    buttons: [],
+  };
+}
+
+export function barberSlotFilledMessage(to: string, info: { customerName: string; time: string; day: string; serviceName: string }): OutboundMessage {
+  return {
+    to,
+    body: `Horário recuperado! ✅ ${firstName(info.customerName)} reservou ${info.day} às ${info.time} (${info.serviceName}).`,
+    buttons: [],
+    // O barbeiro pode não ter conversado nas últimas 24h: precisa de template.
+    template: {
+      name: process.env.WHATSAPP_TEMPLATE_BARBER_FILLED ?? "vaga_recuperada",
+      params: [firstName(info.customerName), info.day, info.time, info.serviceName],
+    },
+  };
+}

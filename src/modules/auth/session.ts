@@ -54,3 +54,10 @@ export async function requireUser() {
   if (!current) redirect("/login");
   return current;
 }
+
+/** Páginas de gestão: barbeiro é mandado para a própria agenda. */
+export async function requireOwner() {
+  const current = await requireUser();
+  if (current.user.role !== "owner") redirect("/app/me");
+  return current;
+}

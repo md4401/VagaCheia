@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { formatMoney, percent } from "@/lib/format";
 import { formatDayLabel, formatLongDate, formatTime } from "@/lib/time";
 import { requireUser } from "@/modules/auth/session";
+import { redirect } from "next/navigation";
 import { getDashboard } from "@/modules/revenue/metrics";
 
 function Kpi({ label, value, hint, icon, highlight }: { label: string; value: ReactNode; hint: ReactNode; icon: ReactNode; highlight?: boolean }) {
@@ -24,7 +25,8 @@ function Kpi({ label, value, hint, icon, highlight }: { label: string; value: Re
 }
 
 export default async function DashboardPage({ searchParams }: PageProps<"/app">) {
-  const { org } = await requireUser();
+  const { org, user } = await requireUser();
+  if (user.role === "barber") redirect("/app/me");
   const { welcome } = await searchParams;
   const now = new Date();
   const d = await getDashboard(db, org, now);

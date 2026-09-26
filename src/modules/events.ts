@@ -1,5 +1,6 @@
 import type { DbOrTx } from "@/db";
 import { events } from "@/db/schema";
+import { capture } from "./analytics";
 
 export type EventType =
   | "appointment.created"
@@ -19,8 +20,12 @@ export type EventType =
   | "booking.created"
   | "revenue.recovered"
   | "customer.opted_out"
-  | "customer.opted_in";
+  | "customer.opted_in"
+  | "subscription.updated"
+  | "integration.appointment_synced";
 
 export async function emit(db: DbOrTx, organizationId: string, type: EventType, data: Record<string, unknown> = {}) {
   await db.insert(events).values({ organizationId, type, data });
+  // Espelha no PostHog agrupado por barbearia (fire-and-forget: não segura a transação).
+  capture(`org:${organizationId}`, type, { ...data, $groups: { organization: organizationId } });
 }

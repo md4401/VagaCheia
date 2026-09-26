@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
-import { appointments, campaigns, customers, messages, offers, openSlots, waitlistEntries } from "@/db/schema";
+import { appointments, barbers, campaigns, customers, messages, offers, openSlots, organizations, subscriptions, waitlistEntries } from "@/db/schema";
+import { isHoldout } from "@/modules/experiments/holdout";
 import { cancelAppointment, createAppointment, sendConfirmationRequests } from "@/modules/appointments/service";
 import { claimOffer } from "@/modules/bookings/claim";
 import { processDueCampaigns } from "@/modules/campaigns/engine";
@@ -245,5 +246,56 @@ describe("lista de espera e confirmação", () => {
     const slots = await db.select().from(openSlots).where(eq(openSlots.sourceAppointmentId, s.appt.id));
     expect(slots).toHaveLength(1);
     expect(await db.$count(offers)).toBeGreaterThan(0);
+  });
+});
+
+describe("modo sem agenda: barbeiro avisa pelo WhatsApp", () => {
+  it("\"vagou 16h\" abre a vaga, chama clientes e avisa o barbeiro quando preencher", async () => {
+    const s = await scenario(3);
+    await db.update(barbers).set({ phone: "5511911112222" }).where(eq(barbers.id, s.rafael.id));
+    const outcome = await handleInbound(db, { organizationId: s.org.id, phone: "5511911112222", text: "vagou 16h", provider: "dev", now: NOW });
+    expect(outcome).toBe("barber_slot_opened");
+    const [slot] = await db.select().from(openSlots).where(eq(openSlots.barberId, s.rafael.id));
+    expect(slot.startsAt).toEqual(SLOT);
+    expect(slot.origin).toBe("manual");
+    const [campaign] = await db.select().from(campaigns).where(eq(campaigns.openSlotId, slot.id));
+    const [offer] = await db.select().from(offers).where(eq(offers.campaignId, campaign.id)).limit(1);
+    await claimOffer(db, offer.token, min(5));
+    const toBarber = await db.select().from(messages).where(eq(messages.phone, "5511911112222"));
+    expect(toBarber.map((m) => m.kind)).toEqual(expect.arrayContaining(["barber_reply", "barber_notification"]));
+  });
+
+  it("responde com erro se o horário já está ocupado", async () => {
+    const s = await scenario();
+    await db.update(barbers).set({ phone: "5511911113333" }).where(eq(barbers.id, s.lucas.id));
+    const outcome = await handleInbound(db, { organizationId: s.org.id, phone: "5511911113333", text: "livre 16h", provider: "dev", now: NOW });
+    expect(outcome).toBe("barber_invalid");
+  });
+});
+
+describe("assinatura e grupo de controle", () => {
+  it("teste expirado sem assinatura pausa a campanha", async () => {
+    const s = await scenario(3);
+    await db.update(subscriptions).set({ trialEndsAt: new Date("2020-01-01") }).where(eq(subscriptions.organizationId, s.org.id));
+    const slotId = (await cancelAppointment(db, s.org.id, s.appt.id, { by: "customer", now: NOW }))!;
+    const [campaign] = await db.select().from(campaigns).where(eq(campaigns.openSlotId, slotId));
+    expect(await db.$count(offers, eq(offers.campaignId, campaign.id))).toBe(0);
+    expect(campaign.status).toBe("running");
+    // Assinou: na próxima passada a campanha anda.
+    await db.update(subscriptions).set({ status: "active" }).where(eq(subscriptions.organizationId, s.org.id));
+    await processDueCampaigns(db, min(61));
+    expect(await db.$count(offers, eq(offers.campaignId, campaign.id))).toBeGreaterThan(0);
+  });
+
+  it("clientes do grupo de controle nunca recebem ofertas", async () => {
+    const s = await scenario(20);
+    await db.update(organizations).set({ holdoutPercent: 50 }).where(eq(organizations.id, s.org.id));
+    const slotId = (await cancelAppointment(db, s.org.id, s.appt.id, { by: "customer", now: NOW }))!;
+    await processDueCampaigns(db, min(16));
+    await processDueCampaigns(db, min(40));
+    const [campaign] = await db.select().from(campaigns).where(eq(campaigns.openSlotId, slotId));
+    const sent = await db.select().from(offers).where(eq(offers.campaignId, campaign.id));
+    expect(sent.length).toBeGreaterThan(0);
+    for (const o of sent) expect(isHoldout(o.customerId, 50)).toBe(false);
   });
 });

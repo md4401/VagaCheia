@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { db } from "@/db";
 import { tick } from "@/modules/tick";
 
@@ -7,5 +8,10 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return new Response("Unauthorized", { status: 401 });
   }
-  return Response.json(await tick(db));
+  try {
+    return Response.json(await tick(db));
+  } catch (err) {
+    Sentry.captureException(err);
+    throw err;
+  }
 }

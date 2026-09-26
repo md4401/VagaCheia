@@ -10,7 +10,8 @@ import type { Db } from "@/db";
 import { appointments, campaigns, customers, offers, openSlots, waitlistEntries } from "@/db/schema";
 import { emit } from "@/modules/events";
 import { sendMessage } from "@/modules/messaging";
-import { bookingConfirmedMessage, slotTakenMessage } from "@/modules/messaging/copy";
+import { barberSlotFilledMessage, bookingConfirmedMessage, slotTakenMessage } from "@/modules/messaging/copy";
+import { formatDayLabel, formatTime } from "@/lib/time";
 import { getSlotContext } from "@/modules/slots";
 
 /** Não aceita reserva em cima da hora (o cliente precisa conseguir chegar). */
@@ -166,6 +167,22 @@ async function notifyClaimResult(db: Db, token: string, result: ClaimResult) {
     kind: result.ok ? "booking_confirmed" : "slot_taken",
     message: { ...message, fromPhoneNumberId: data.org.whatsappPhoneNumberId },
   });
+  if (result.ok && data.barber.phone) {
+    await sendMessage(db, {
+      organizationId: data.org.id,
+      customerId: null,
+      kind: "barber_notification",
+      message: {
+        ...barberSlotFilledMessage(data.barber.phone, {
+          customerName: data.customer.name,
+          day: formatDayLabel(data.slot.startsAt, data.org.timezone),
+          time: formatTime(data.slot.startsAt, data.org.timezone),
+          serviceName: data.service.name,
+        }),
+        fromPhoneNumberId: data.org.whatsappPhoneNumberId,
+      },
+    });
+  }
 }
 
 /** Cliente respondeu "Agora não". */

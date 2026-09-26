@@ -1,5 +1,5 @@
 // Popula uma barbearia de demonstração com 6 meses de histórico.
-// Login: demo@vagacheia.com / demo1234
+// Login: demo@vagacheia.com / demo1234 (dono) · lucas@vagacheia.com / demo1234 (barbeiro)
 import "dotenv/config";
 import { sql as rawSql } from "drizzle-orm";
 import { db, sql } from "../src/db";
@@ -12,6 +12,7 @@ import {
   openSlots,
   organizations,
   services,
+  subscriptions,
   users,
 } from "../src/db/schema";
 import { dateKey, zonedParts, zonedTime } from "../src/lib/time";
@@ -42,9 +43,16 @@ async function main() {
     .insert(organizations)
     .values({ name: "Barbearia Alfa", slug: "barbearia-alfa", timezone: TZ, openHour: 9, closeHour: 20, workDays: [1, 2, 3, 4, 5, 6] })
     .returning();
+  await db.insert(subscriptions).values({ organizationId: org.id, trialEndsAt: new Date(now.getTime() + 12 * DAY) });
   const barberRows = await db
     .insert(barbers)
-    .values(["Lucas Ferreira", "Rafael Moura", "Matheus Prado"].map((name) => ({ organizationId: org.id, name })))
+    .values(
+      [
+        ["Lucas Ferreira", "5511911110001"],
+        ["Rafael Moura", "5511911110002"],
+        ["Matheus Prado", "5511911110003"],
+      ].map(([name, phone]) => ({ organizationId: org.id, name, phone })),
+    )
     .returning();
   const serviceRows = await db
     .insert(services)
@@ -61,6 +69,14 @@ async function main() {
     email: "demo@vagacheia.com",
     passwordHash: await hashPassword("demo1234"),
     role: "owner",
+  });
+  await db.insert(users).values({
+    organizationId: org.id,
+    name: "Lucas Ferreira",
+    email: "lucas@vagacheia.com",
+    passwordHash: await hashPassword("demo1234"),
+    role: "barber",
+    barberId: barberRows[0].id,
   });
 
   const customerRows = await db
@@ -229,7 +245,7 @@ async function main() {
   }
 
   console.log(`Seed ok: ${customerRows.length} clientes, ${appts.length} atendimentos, ${recoveries.length} vagas históricas.`);
-  console.log("Login: demo@vagacheia.com / demo1234");
+  console.log("Login dono: demo@vagacheia.com / demo1234 · barbeiro: lucas@vagacheia.com / demo1234");
 }
 
 main()

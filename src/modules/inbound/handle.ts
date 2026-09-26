@@ -19,6 +19,7 @@ import {
 } from "@/modules/messaging/copy";
 import type { OutboundMessage } from "@/modules/messaging/provider";
 import { addDefaultWaitlist } from "@/modules/waitlist/service";
+import { findBarberByPhone, handleBarberMessage } from "@/modules/barber-commands/handle";
 
 export type InboundInput = {
   organizationId: string;
@@ -41,6 +42,8 @@ export type InboundOutcome =
   | "opted_out"
   | "opted_in"
   | "unknown_customer"
+  | "barber_slot_opened"
+  | "barber_invalid"
   | "ignored";
 
 export async function handleInbound(db: Db, input: InboundInput): Promise<InboundOutcome> {
@@ -54,10 +57,23 @@ export async function handleInbound(db: Db, input: InboundInput): Promise<Inboun
   await recordInbound(db, {
     organizationId: input.organizationId,
     customerId: row?.customer.id ?? null,
+    phone: input.phone,
     body: input.text ?? input.buttonId ?? "",
     provider: input.provider,
     providerMessageId: input.providerMessageId,
   });
+
+  // Barbeiro avisando vaga ("vagou 16h") — modo sem agenda.
+  if (!input.buttonId && input.text) {
+    const barber = await findBarberByPhone(db, input.organizationId, input.phone);
+    if (barber) {
+      const [org] = await db.select().from(organizations).where(eq(organizations.id, input.organizationId));
+      const outcome = await handleBarberMessage(db, org, barber, input.text, now);
+      if (outcome === "slot_opened") return "barber_slot_opened";
+      if (outcome === "invalid") return "barber_invalid";
+      if (!row) return "ignored";
+    }
+  }
   if (!row) return "unknown_customer";
   const { customer, org } = row;
 

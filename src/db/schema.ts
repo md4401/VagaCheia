@@ -28,6 +28,9 @@ export const organizations = pgTable("organizations", {
   closeHour: smallint("close_hour").notNull().default(20),
   workDays: smallint("work_days").array().notNull(),
   whatsappPhoneNumberId: text("whatsapp_phone_number_id"),
+  holdoutPercent: smallint("holdout_percent").notNull().default(0),
+  holdoutStartedAt: ts("holdout_started_at"),
+  lastWeeklyReportAt: ts("last_weekly_report_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -39,6 +42,7 @@ export const barbers = pgTable("barbers", {
   name: text("name").notNull(),
   phone: text("phone"),
   active: boolean("active").notNull().default(true),
+  externalId: text("external_id"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -67,6 +71,7 @@ export const services = pgTable("services", {
   durationMin: integer("duration_min").notNull(),
   priceCents: integer("price_cents").notNull(),
   active: boolean("active").notNull().default(true),
+  externalId: text("external_id"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -101,6 +106,8 @@ export const appointments = pgTable("appointments", {
   confirmationRequestedAt: ts("confirmation_requested_at"),
   confirmedAt: ts("confirmed_at"),
   cancelledAt: ts("cancelled_at"),
+  externalSource: text("external_source"),
+  externalId: text("external_id"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -170,6 +177,7 @@ export const messages = pgTable("messages", {
   id: id(),
   organizationId: orgId(),
   customerId: uuid("customer_id"),
+  phone: text("phone"),
   direction: text("direction").$type<"out" | "in">().notNull(),
   kind: text("kind").notNull(),
   body: text("body").notNull(),
@@ -187,4 +195,29 @@ export const events = pgTable("events", {
   type: text("type").notNull(),
   data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export type Plan = "start" | "pro" | "business";
+export type SubscriptionStatus = "trialing" | "pending" | "active" | "past_due" | "cancelled";
+
+export const subscriptions = pgTable("subscriptions", {
+  organizationId: uuid("organization_id").primaryKey(),
+  plan: text("plan").$type<Plan>().notNull().default("pro"),
+  status: text("status").$type<SubscriptionStatus>().notNull().default("trialing"),
+  trialEndsAt: ts("trial_ends_at").notNull(),
+  currentPeriodEnd: ts("current_period_end"),
+  provider: text("provider"),
+  providerSubscriptionId: text("provider_subscription_id"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const apiKeys = pgTable("api_keys", {
+  id: id(),
+  organizationId: orgId(),
+  name: text("name").notNull(),
+  keyPrefix: text("key_prefix").notNull(),
+  keyHash: text("key_hash").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  lastUsedAt: ts("last_used_at"),
+  revokedAt: ts("revoked_at"),
 });

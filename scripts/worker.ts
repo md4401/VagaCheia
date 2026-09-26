@@ -1,6 +1,8 @@
 // Worker local: roda o tick a cada 30s (ondas das campanhas + pedidos de confirmação).
 // Em produção o mesmo trabalho é feito por /api/cron/tick.
 import "dotenv/config";
+import * as Sentry from "@sentry/nextjs";
+import "../sentry.server.config";
 import { db } from "../src/db";
 import { tick } from "../src/modules/tick";
 
@@ -12,6 +14,7 @@ async function loop() {
     if (result.offersSent || result.confirmationRequests) console.log(new Date().toISOString(), result);
   } catch (err) {
     console.error("[worker]", err);
+    Sentry.captureException(err);
   }
   setTimeout(loop, INTERVAL_MS);
 }

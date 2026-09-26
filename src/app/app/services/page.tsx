@@ -4,10 +4,10 @@ import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Table, Td, T
 import { db } from "@/db";
 import { services } from "@/db/schema";
 import { formatMoney } from "@/lib/format";
-import { requireUser } from "@/modules/auth/session";
+import { requireOwner } from "@/modules/auth/session";
 
 export default async function ServicesPage() {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   const rows = await db.select().from(services).where(eq(services.organizationId, org.id)).orderBy(asc(services.name));
   return (
     <>

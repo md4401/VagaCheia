@@ -1,6 +1,6 @@
 import { sql as rawSql } from "drizzle-orm";
 import { db } from "@/db";
-import { appointments, barbers, customers, organizations, services } from "@/db/schema";
+import { appointments, barbers, customers, organizations, services, subscriptions } from "@/db/schema";
 import { zonedTime } from "@/lib/time";
 
 export const TZ = "America/Sao_Paulo";
@@ -19,6 +19,7 @@ export async function makeShop() {
     .insert(organizations)
     .values({ name: "Barbearia Alfa", slug: `alfa-${Math.random().toString(36).slice(2, 8)}`, workDays: [1, 2, 3, 4, 5, 6] })
     .returning();
+  await db.insert(subscriptions).values({ organizationId: org.id, trialEndsAt: new Date("2099-01-01") });
   const [lucas, rafael] = await db
     .insert(barbers)
     .values([

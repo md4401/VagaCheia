@@ -1,12 +1,24 @@
-import { Alert, Button, Card, CardHeader, Field, Input, PageHeader } from "@/components/ui";
-import { requireUser } from "@/modules/auth/session";
-import { saveSettingsAction } from "./actions";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { cookies } from "next/headers";
+import { Alert, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Table, Td, Th } from "@/components/ui";
+import { db } from "@/db";
+import { apiKeys } from "@/db/schema";
+import { formatDayLabel } from "@/lib/time";
+import { requireOwner } from "@/modules/auth/session";
+import { createApiKeyAction, revokeApiKeyAction, saveSettingsAction } from "./actions";
 
 const DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 export default async function SettingsPage({ searchParams }: PageProps<"/app/settings">) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   const sp = await searchParams;
+  const keys = await db
+    .select()
+    .from(apiKeys)
+    .where(and(eq(apiKeys.organizationId, org.id), isNull(apiKeys.revokedAt)))
+    .orderBy(desc(apiKeys.createdAt));
+  const newKey = sp.key ? (await cookies()).get("vc_new_key")?.value : undefined;
+  const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   return (
     <>
       <PageHeader title="Configurações" />
@@ -43,8 +55,79 @@ export default async function SettingsPage({ searchParams }: PageProps<"/app/set
             </div>
           </div>
         </Card>
+        <Card>
+          <CardHeader
+            title="Grupo de controle"
+            subtitle="Uma fatia fixa de clientes que nunca recebe ofertas, para medir a receita incremental real em Relatórios."
+          />
+          <div className="p-5">
+            <Field label="% dos clientes no grupo de controle" hint="0 desliga. Recomendado no piloto: 10%. Máximo 50%.">
+              <Input name="holdoutPercent" type="number" min={0} max={50} defaultValue={org.holdoutPercent} className="w-32" />
+            </Field>
+          </div>
+        </Card>
         <Button>Salvar</Button>
       </form>
+
+      <Card id="integracoes" className="mt-8 max-w-2xl">
+        <CardHeader
+          title="Integrações"
+          subtitle="Chaves de API para sincronizar a agenda de outro sistema (Trinks, AppBarber, planilha, Zapier…). Cancelamentos sincronizados viram campanhas."
+        />
+        {newKey && (
+          <div className="p-5 pb-0">
+            <Alert tone="green">
+              Nova chave (copie agora, ela não será mostrada de novo):
+              <code className="mt-2 block rounded bg-white p-2 font-mono text-xs break-all">{newKey}</code>
+            </Alert>
+          </div>
+        )}
+        {keys.length === 0 ? (
+          <Empty>Nenhuma chave ativa.</Empty>
+        ) : (
+          <Table>
+            <thead><tr><Th>Nome</Th><Th>Chave</Th><Th>Último uso</Th><Th /></tr></thead>
+            <tbody>
+              {keys.map((k) => (
+                <tr key={k.id}>
+                  <Td className="font-medium">{k.name}</Td>
+                  <Td className="font-mono text-xs">{k.keyPrefix}…</Td>
+                  <Td className="text-xs">{k.lastUsedAt ? formatDayLabel(k.lastUsedAt, org.timezone) : "nunca"}</Td>
+                  <Td className="text-right">
+                    <form action={revokeApiKeyAction}>
+                      <input type="hidden" name="id" value={k.id} />
+                      <Button size="sm" variant="ghost">Revogar</Button>
+                    </form>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        <form action={createApiKeyAction} className="flex gap-2 border-t border-slate-100 p-5">
+          <Input name="name" placeholder="Nome (ex.: Trinks)" className="max-w-xs" />
+          <Button variant="secondary">Criar chave</Button>
+        </form>
+        <details className="border-t border-slate-100 p-5 text-sm">
+          <summary className="cursor-pointer font-medium">Como usar a API</summary>
+          <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100">{`curl -X POST ${appUrl}/api/v1/appointments \\
+  -H "Authorization: Bearer vc_live_..." \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "source": "trinks",
+    "external_id": "agendamento-123",
+    "starts_at": "2026-09-25T16:00:00-03:00",
+    "status": "scheduled",
+    "barber": { "external_id": "prof-7", "name": "Lucas" },
+    "service": { "name": "Corte", "duration_min": 40, "price_cents": 6000 },
+    "customer": { "name": "Pedro", "phone": "11999990000", "opted_in": true }
+  }'`}</pre>
+          <p className="mt-3 text-slate-600">
+            Reenvie o mesmo <code>external_id</code> com <code>&quot;status&quot;: &quot;cancelled&quot;</code> para cancelar: a vaga é oferecida
+            automaticamente. Também aceita <code>{`{ "appointments": [...] }`}</code> com até 500 itens (bom para importar histórico).
+          </p>
+        </details>
+      </Card>
     </>
   );
 }

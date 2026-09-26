@@ -2,6 +2,7 @@
 import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
 import { appointments, customers, offers, waitlistEntries, type RecoveryKind } from "@/db/schema";
+import { isHoldout } from "@/modules/experiments/holdout";
 import { MIN_CYCLE_RATIO, scoreCandidate, type ScoreComponent, type Visit } from "./score";
 import { OFFER_COOLDOWN_HOURS } from "./waves";
 
@@ -32,7 +33,7 @@ const HISTORY_DAYS = 540;
 export async function rankCandidates(
   db: DbOrTx,
   slot: SlotForRanking,
-  opts: { now: Date; timezone: string; excludeCustomerIds?: string[] },
+  opts: { now: Date; timezone: string; holdoutPercent?: number; excludeCustomerIds?: string[] },
 ): Promise<Candidate[]> {
   const { now, timezone } = opts;
   const exclude = new Set(opts.excludeCustomerIds ?? []);
@@ -114,6 +115,8 @@ export async function rankCandidates(
   const candidates: Candidate[] = [];
   for (const customer of eligible) {
     if (exclude.has(customer.id)) continue;
+    // Grupo de controle nunca recebe ofertas (nem da lista de espera: seria viés).
+    if (isHoldout(customer.id, opts.holdoutPercent ?? 0)) continue;
     const stats = offerStats.get(customer.id);
     const waitlistEntryId = waitlistByCustomer.get(customer.id) ?? null;
     // Cooldown anti-spam; quem pediu para ser avisado (lista de espera) passa.

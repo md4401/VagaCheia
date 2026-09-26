@@ -6,8 +6,12 @@ import { z } from "zod";
 import { db } from "@/db";
 import { barbers, organizations, services, users } from "@/db/schema";
 import { str } from "@/lib/actions";
+import { capture } from "@/modules/analytics";
 import { hashPassword, verifyPassword } from "@/modules/auth/password";
 import { createSession, destroySession } from "@/modules/auth/session";
+import { ensureSubscription } from "@/modules/billing/service";
+import { sendEmail } from "@/modules/email";
+import { welcomeEmail } from "@/modules/email/templates";
 
 export async function login(form: FormData) {
   const email = str(form, "email").toLowerCase();
@@ -48,7 +52,7 @@ export async function signup(form: FormData) {
   if (exists) redirect("/signup?error=Já existe uma conta com esse e-mail");
 
   const passwordHash = await hashPassword(input.password);
-  const userId = await db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     const [org] = await tx
       .insert(organizations)
       .values({
@@ -64,13 +68,16 @@ export async function signup(form: FormData) {
       { organizationId: org.id, name: "Barba", durationMin: 30, priceCents: 4000 },
     ]);
     await tx.insert(barbers).values({ organizationId: org.id, name: input.name });
+    await ensureSubscription(tx, org.id); // 30 dias de teste
     const [user] = await tx
       .insert(users)
       .values({ organizationId: org.id, name: input.name, email: input.email, passwordHash, role: "owner" })
       .returning();
-    return user.id;
+    return { userId: user.id, orgId: org.id };
   });
-  await createSession(userId);
+  await createSession(created.userId);
+  await sendEmail(welcomeEmail(input.email, input.name, input.shopName));
+  capture(`org:${created.orgId}`, "organization.signed_up", { $groups: { organization: created.orgId } });
   redirect("/app?welcome=1");
 }
 

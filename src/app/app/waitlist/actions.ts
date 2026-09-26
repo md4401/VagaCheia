@@ -8,11 +8,11 @@ import { customers } from "@/db/schema";
 import { str } from "@/lib/actions";
 import { normalizePhone } from "@/lib/format";
 import { parseDateKey, zonedTime } from "@/lib/time";
-import { requireUser } from "@/modules/auth/session";
+import { requireOwner } from "@/modules/auth/session";
 import { addToWaitlist, cancelWaitlistEntry } from "@/modules/waitlist/service";
 
 export async function addWaitlistAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   const phone = normalizePhone(str(form, "customer"));
   const day = parseDateKey(str(form, "date"));
   const [fromH, fromM] = str(form, "from").split(":").map(Number);
@@ -38,7 +38,7 @@ export async function addWaitlistAction(form: FormData) {
 }
 
 export async function cancelWaitlistAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   await cancelWaitlistEntry(db, org.id, str(form, "id"));
   revalidatePath("/app/waitlist");
 }

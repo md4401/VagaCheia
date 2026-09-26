@@ -2,9 +2,9 @@ import { sql } from "drizzle-orm";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, PageHeader, Table, Td, Textarea, Th } from "@/components/ui";
 import { db } from "@/db";
 import { formatPhone } from "@/lib/format";
-import { requireUser } from "@/modules/auth/session";
+import { requireOwner } from "@/modules/auth/session";
 import { classifyRecovery } from "@/modules/ranking/score";
-import { addCustomerAction, importCustomersAction, toggleOptInAction } from "./actions";
+import { addCustomerAction, importCustomersAction, importHistoryAction, toggleOptInAction } from "./actions";
 
 type Row = {
   id: string;
@@ -20,7 +20,7 @@ type Row = {
 };
 
 export default async function CustomersPage({ searchParams }: PageProps<"/app/customers">) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const like = `%${q}%`;
@@ -63,6 +63,14 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
         </div>
       )}
 
+      {typeof sp.history === "string" && (
+        <div className="mb-4">
+          <Alert tone={sp.hskipped === "0" ? "green" : "red"}>
+            {sp.history} atendimentos importados{sp.hskipped !== "0" ? ` · ${sp.hskipped} ignorados` : ""}.
+            {typeof sp.herrors === "string" && <span className="mt-1 block text-xs">{sp.herrors}</span>}
+          </Alert>
+        </div>
+      )}
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader
@@ -139,6 +147,22 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
                 Esses clientes autorizaram receber avisos de vagas (LGPD). Sem isso, eles entram sem opt-in.
               </label>
               <Button variant="secondary">Importar</Button>
+            </form>
+          </Card>
+          <Card>
+            <CardHeader
+              title="Importar histórico de atendimentos"
+              subtitle="Com o histórico, o ranking já sabe o ciclo e o barbeiro preferido de cada cliente desde o primeiro dia."
+            />
+            <form action={importHistoryAction} className="space-y-3 p-5">
+              <Textarea
+                name="history"
+                required
+                rows={6}
+                placeholder={"data;hora;cliente;telefone;barbeiro;serviço\n01/08/2026;16:00;Pedro Alves;(11) 99999-0001;Lucas;Corte"}
+              />
+              <p className="text-xs text-slate-500">Barbeiros novos são criados; serviços precisam existir. Reimportar não duplica.</p>
+              <Button variant="secondary">Importar histórico</Button>
             </form>
           </Card>
         </div>

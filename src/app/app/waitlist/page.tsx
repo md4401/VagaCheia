@@ -5,11 +5,11 @@ import { db } from "@/db";
 import { barbers, customers, waitlistEntries } from "@/db/schema";
 import { formatPhone } from "@/lib/format";
 import { dateKey, formatDayLabel, formatTime } from "@/lib/time";
-import { requireUser } from "@/modules/auth/session";
+import { requireOwner } from "@/modules/auth/session";
 import { addWaitlistAction, cancelWaitlistAction } from "./actions";
 
 export default async function WaitlistPage({ searchParams }: PageProps<"/app/waitlist">) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   const sp = await searchParams;
   const now = new Date();
   const b = alias(barbers, "b");

@@ -15,7 +15,7 @@ import {
   openManualSlot,
   setAppointmentOutcome,
 } from "@/modules/appointments/service";
-import { requireUser } from "@/modules/auth/session";
+import { requireOwner } from "@/modules/auth/session";
 import { closeSlot } from "@/modules/campaigns/engine";
 
 function back(form: FormData) {
@@ -31,7 +31,7 @@ function parseStart(form: FormData, tz: string) {
 }
 
 export async function createAppointmentAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   try {
     let customerId: string | null = null;
     const rawCustomer = str(form, "customer");
@@ -59,7 +59,7 @@ export async function createAppointmentAction(form: FormData) {
 }
 
 export async function openSlotAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   try {
     await openManualSlot(db, org.id, {
       barberId: str(form, "barberId"),
@@ -74,21 +74,21 @@ export async function openSlotAction(form: FormData) {
 }
 
 export async function cancelAppointmentAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   await cancelAppointment(db, org.id, str(form, "id"), { by: "shop", recover: str(form, "recover") !== "no" });
   revalidatePath("/app");
   redirect(back(form));
 }
 
 export async function outcomeAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   const outcome = str(form, "outcome") === "no_show" ? "no_show" : "completed";
   await setAppointmentOutcome(db, org.id, str(form, "id"), outcome);
   redirect(back(form));
 }
 
 export async function closeSlotAction(form: FormData) {
-  const { org } = await requireUser();
+  const { org } = await requireOwner();
   await closeSlot(db, org.id, str(form, "id"));
   redirect(back(form));
 }

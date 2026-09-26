@@ -5,6 +5,7 @@ import type { Db, DbOrTx } from "@/db";
 import { campaigns, offers, openSlots } from "@/db/schema";
 import { nextSendTime } from "@/lib/send-window";
 import { addMinutes } from "@/lib/time";
+import { orgIsEntitled } from "@/modules/billing/service";
 import { emit } from "@/modules/events";
 import { sendMessage } from "@/modules/messaging";
 import { offerMessage } from "@/modules/messaging/copy";
@@ -83,6 +84,12 @@ export async function runWave(db: Db, campaignId: string, now = new Date()) {
       return null;
     }
 
+    // Teste encerrado sem assinatura: a campanha fica pausada e tenta de novo em 1h.
+    if (!(await orgIsEntitled(tx, org.id, now))) {
+      await tx.update(campaigns).set({ nextWaveAt: addMinutes(now, 60) }).where(eq(campaigns.id, campaign.id));
+      return null;
+    }
+
     const sendAt = nextSendTime(now, org);
     if (sendAt > now) {
       await tx.update(campaigns).set({ nextWaveAt: sendAt < stopAt ? sendAt : stopAt }).where(eq(campaigns.id, campaign.id));
@@ -93,6 +100,7 @@ export async function runWave(db: Db, campaignId: string, now = new Date()) {
     const candidates = await rankCandidates(tx, slot, {
       now,
       timezone: org.timezone,
+      holdoutPercent: org.holdoutPercent,
       excludeCustomerIds: already.map((o) => o.customerId),
     });
     const waveIndex = campaign.currentWave;

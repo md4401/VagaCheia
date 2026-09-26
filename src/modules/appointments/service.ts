@@ -3,6 +3,7 @@ import type { Db } from "@/db";
 import { appointments, barbers, customers, openSlots, organizations, services } from "@/db/schema";
 import { nextSendTime } from "@/lib/send-window";
 import { addMinutes } from "@/lib/time";
+import { orgIsEntitled } from "@/modules/billing/service";
 import { isOverlapViolation } from "@/modules/bookings/claim";
 import { startCampaign } from "@/modules/campaigns/engine";
 import { emit } from "@/modules/events";
@@ -224,6 +225,7 @@ export async function sendConfirmationRequests(db: Db, now = new Date()) {
   let sent = 0;
   for (const { appt, customer, barber, service, org } of rows) {
     if (nextSendTime(now, org) > now) continue;
+    if (!(await orgIsEntitled(db, org.id, now))) continue;
     const [claimed] = await db
       .update(appointments)
       .set({ confirmationRequestedAt: now })

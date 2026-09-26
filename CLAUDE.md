@@ -8,3 +8,6 @@
 - Ordem de locks fixa: campanha → vaga → ofertas (evita deadlock em `claimOffer`).
 - Trabalho assíncrono passa por `src/modules/tick.ts` e precisa ser idempotente.
 - Checks: `npm run lint && npm run typecheck && npm test` (precisa de Postgres; ver README).
+- Papéis: páginas de gestão usam `requireOwner()`; o barbeiro só acessa `/app/me` e `/app/account`.
+- Integrações externas (Mercado Pago, Resend, PostHog, Sentry, WhatsApp) são opcionais: sem chave, viram no-op ou modo dev.
+- E2E: `npm run db:reset && npm run db:seed`, depois `ENABLE_DEV_INBOX=1 npm start` e `npx playwright test`.

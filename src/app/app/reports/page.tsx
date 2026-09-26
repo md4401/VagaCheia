@@ -1,0 +1,143 @@
+import { sql } from "drizzle-orm";
+import { FlaskConical } from "lucide-react";
+import Link from "next/link";
+import { Card, CardHeader, Empty, PageHeader, Table, Td, Th } from "@/components/ui";
+import { db } from "@/db";
+import { formatMoney, percent } from "@/lib/format";
+import { monthRange } from "@/lib/time";
+import { requireOwner } from "@/modules/auth/session";
+import { holdoutReport, MIN_EXPERIMENT_DAYS } from "@/modules/experiments/holdout";
+import { formatDayLabel } from "@/lib/time";
+
+type Row = Record<string, string | number | null>;
+
+export default async function ReportsPage() {
+  const { org } = await requireOwner();
+  const now = new Date();
+  const month = monthRange(now, org.timezone);
+  const range = sql`${month.start.toISOString()}::timestamptz AND ${month.end.toISOString()}::timestamptz`;
+
+  const [holdout, byBarber, byOrigin, byWave] = await Promise.all([
+    holdoutReport(db, org, now),
+    db.execute(sql`
+      SELECT b.name,
+             count(*) FILTER (WHERE s.status = 'filled')::int AS filled,
+             count(*) FILTER (WHERE s.status = 'expired')::int AS lost,
+             coalesce(sum(s.price_cents) FILTER (WHERE s.status = 'filled'), 0)::int AS cents
+      FROM open_slots s JOIN barbers b ON b.id = s.barber_id
+      WHERE s.organization_id = ${org.id} AND s.created_at BETWEEN ${range}
+      GROUP BY b.name ORDER BY cents DESC`) as unknown as Promise<Row[]>,
+    db.execute(sql`
+      SELECT CASE
+               WHEN s.origin = 'manual' THEN 'Vaga aberta manualmente'
+               WHEN a.confirmation_requested_at IS NOT NULL THEN 'Desistência na confirmação'
+               ELSE 'Cancelamento' END AS origin,
+             count(*)::int AS slots,
+             count(*) FILTER (WHERE s.status = 'filled')::int AS filled,
+             coalesce(sum(s.price_cents) FILTER (WHERE s.status = 'filled'), 0)::int AS cents
+      FROM open_slots s LEFT JOIN appointments a ON a.id = s.source_appointment_id
+      WHERE s.organization_id = ${org.id} AND s.created_at BETWEEN ${range}
+      GROUP BY 1 ORDER BY cents DESC`) as unknown as Promise<Row[]>,
+    db.execute(sql`
+      SELECT wave, count(*)::int AS sent, count(*) FILTER (WHERE status = 'accepted')::int AS accepted
+      FROM offers WHERE organization_id = ${org.id} AND sent_at BETWEEN ${range}
+      GROUP BY wave ORDER BY wave`) as unknown as Promise<Row[]>,
+  ]);
+
+  return (
+    <>
+      <PageHeader title="Relatórios" description="Mês atual. O grupo de controle é medido desde que foi ligado." />
+
+      <Card className="mb-6">
+        <CardHeader
+          title="Efeito real (grupo de controle)"
+          subtitle="Clientes do grupo de controle nunca recebem ofertas. A diferença de receita por cliente é o que o VagaCheia gera de verdade."
+        />
+        {org.holdoutPercent === 0 ? (
+          <div className="flex items-start gap-3 p-5 text-sm text-slate-600">
+            <FlaskConical className="mt-0.5 size-5 shrink-0 text-slate-400" />
+            <p>
+              Grupo de controle desligado. Para medir a receita incremental, reserve 10% dos clientes em{" "}
+              <Link href="/app/settings" className="font-medium text-slate-900 underline">Configurações</Link>. Recomendado durante o piloto.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 p-5 sm:grid-cols-4">
+            {[
+              { label: "Receita/cliente (recebem ofertas)", value: formatMoney(Math.round(holdout.treated.revenuePerCustomer)), hint: `${holdout.treated.customers} clientes` },
+              { label: "Receita/cliente (controle)", value: formatMoney(Math.round(holdout.control.revenuePerCustomer)), hint: `${holdout.control.customers} clientes` },
+              { label: "Diferença", value: holdout.lift === null ? "—" : `${holdout.lift >= 0 ? "+" : ""}${percent(holdout.lift)}`, hint: "por cliente" },
+              { label: "Receita incremental estimada", value: holdout.incrementalCents === null ? "—" : formatMoney(holdout.incrementalCents), hint: `em ${holdout.days} ${holdout.days === 1 ? "dia" : "dias"}` },
+            ].map((k) => (
+              <div key={k.label}>
+                <p className="text-xs text-slate-500">{k.label}</p>
+                <p className="tabular mt-1 text-2xl font-semibold">{k.value}</p>
+                <p className="text-xs text-slate-500">{k.hint}</p>
+              </div>
+            ))}
+            {!holdout.reliable && (
+              <p className="text-xs text-amber-700 sm:col-span-4">
+                Experimento em andamento desde {formatDayLabel(holdout.since, org.timezone, now)} ({holdout.days} de {MIN_EXPERIMENT_DAYS} dias,{" "}
+                {holdout.control.customers} de 30 clientes no controle). Até lá a diferença ainda é ruído — não tire conclusões.
+              </p>
+            )}
+          </div>
+        )}
+      </Card>
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Card>
+          <CardHeader title="Por barbeiro" />
+          {byBarber.length === 0 ? <Empty>Sem vagas neste mês.</Empty> : (
+            <Table>
+              <thead><tr><Th>Barbeiro</Th><Th>Preenchidas</Th><Th>Recuperado</Th></tr></thead>
+              <tbody>
+                {byBarber.map((r) => (
+                  <tr key={String(r.name)}>
+                    <Td className="font-medium">{r.name}</Td>
+                    <Td className="tabular">{r.filled} <span className="text-xs text-slate-400">/ {Number(r.filled) + Number(r.lost)}</span></Td>
+                    <Td className="tabular">{formatMoney(Number(r.cents))}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+        <Card>
+          <CardHeader title="Por origem da vaga" />
+          {byOrigin.length === 0 ? <Empty>Sem vagas neste mês.</Empty> : (
+            <Table>
+              <thead><tr><Th>Origem</Th><Th>Taxa</Th><Th>Recuperado</Th></tr></thead>
+              <tbody>
+                {byOrigin.map((r) => (
+                  <tr key={String(r.origin)}>
+                    <Td>{r.origin}</Td>
+                    <Td className="tabular">{Number(r.slots) ? percent(Number(r.filled) / Number(r.slots)) : "—"}</Td>
+                    <Td className="tabular">{formatMoney(Number(r.cents))}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+        <Card>
+          <CardHeader title="Conversão por onda" subtitle="Ajuda a calibrar o tamanho das ondas" />
+          {byWave.length === 0 ? <Empty>Sem ofertas neste mês.</Empty> : (
+            <Table>
+              <thead><tr><Th>Onda</Th><Th>Enviadas</Th><Th>Reservaram</Th></tr></thead>
+              <tbody>
+                {byWave.map((r) => (
+                  <tr key={String(r.wave)}>
+                    <Td className="tabular">{r.wave}</Td>
+                    <Td className="tabular">{r.sent}</Td>
+                    <Td className="tabular">{r.accepted} <span className="text-xs text-slate-400">({Number(r.sent) ? percent(Number(r.accepted) / Number(r.sent)) : "—"})</span></Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
