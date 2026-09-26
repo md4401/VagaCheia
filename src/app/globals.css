@@ -4,6 +4,8 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --color-brand: #0f172a;
+  --color-accent: #4338ca;
+  --color-accent-soft: #eef2ff;
   --color-recovered: #16a34a;
   --color-recovered-soft: #dcfce7;
 }
@@ -16,4 +18,20 @@ body {
 /* Números alinhados em tabelas e métricas */
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar discreta (tabelas, drawers, nav) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
 }

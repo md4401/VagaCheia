@@ -62,7 +62,7 @@ export default async function ReportsPage() {
             </p>
           </div>
         ) : (
-          <div className="grid gap-4 p-5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
             {[
               { label: "Receita/cliente (recebem ofertas)", value: formatMoney(Math.round(holdout.treated.revenuePerCustomer)), hint: `${holdout.treated.customers} clientes` },
               { label: "Receita/cliente (controle)", value: formatMoney(Math.round(holdout.control.revenuePerCustomer)), hint: `${holdout.control.customers} clientes` },

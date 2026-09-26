@@ -86,7 +86,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
           <CardHeader
             title="Base de clientes"
             action={
-              <form className="w-56">
+              <form className="w-full sm:w-56">
                 <Input name="q" defaultValue={q} placeholder="Buscar nome ou telefone" />
               </form>
             }

@@ -1,10 +1,9 @@
 import { ArrowUpRight, CalendarCheck, CheckCircle2, Circle, Clock, Megaphone, Sparkles, TrendingUp } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
 import { RecoveredChart } from "@/components/dashboard/recovered-chart";
 import { CampaignStatus, RecoveryKindBadge } from "@/components/status";
-import { Card, CardHeader, Empty, PageHeader } from "@/components/ui";
+import { Card, CardHeader, Empty, PageHeader, StatCard } from "@/components/ui";
 import { db } from "@/db";
 import { barbers, campaigns, customers } from "@/db/schema";
 import { formatMoney, percent } from "@/lib/format";
@@ -12,19 +11,6 @@ import { formatDayLabel, formatLongDate, formatTime } from "@/lib/time";
 import { requireUser } from "@/modules/auth/session";
 import { redirect } from "next/navigation";
 import { getDashboard } from "@/modules/revenue/metrics";
-
-function Kpi({ label, value, hint, icon, highlight }: { label: string; value: ReactNode; hint: ReactNode; icon: ReactNode; highlight?: boolean }) {
-  return (
-    <Card className={highlight ? "border-green-200 bg-green-50/60 p-5" : "p-5"}>
-      <div className="flex items-center justify-between text-sm text-slate-500">
-        {label}
-        <span className={highlight ? "text-green-600" : "text-slate-400"}>{icon}</span>
-      </div>
-      <p className="tabular mt-2 text-3xl font-semibold tracking-tight text-slate-900">{value}</p>
-      <p className="mt-1 text-xs text-slate-500">{hint}</p>
-    </Card>
-  );
-}
 
 export default async function DashboardPage() {
   const { org, user } = await requireUser();
@@ -85,21 +71,21 @@ export default async function DashboardPage() {
         </Card>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi
+      <div className="grid gap-3 grid-cols-2 sm:gap-4 xl:grid-cols-4">
+        <StatCard
           label="Agenda ocupada hoje"
           value={d.occupancy === null ? "—" : percent(d.occupancy)}
           hint={d.occupancy === null ? "Barbearia fechada hoje" : `${d.appointmentsToday} atendimentos`}
           icon={<CalendarCheck className="size-4" />}
         />
-        <Kpi
+        <StatCard
           label="Recuperado hoje"
           value={formatMoney(d.recoveredToday.cents)}
           hint={`${d.recoveredToday.count} ${d.recoveredToday.count === 1 ? "horário preenchido" : "horários preenchidos"}`}
           icon={<Sparkles className="size-4" />}
           highlight
         />
-        <Kpi
+        <StatCard
           label="Recuperado este mês"
           value={formatMoney(d.recoveredMonth.cents)}
           hint={
@@ -112,7 +98,7 @@ export default async function DashboardPage() {
           icon={<TrendingUp className="size-4" />}
           highlight
         />
-        <Kpi
+        <StatCard
           label="Taxa de recuperação"
           value={d.recoveryRate === null ? "—" : percent(d.recoveryRate)}
           hint={`${d.slotsFilled} preenchidas · ${d.slotsLost} perdidas no mês`}
@@ -178,8 +164,8 @@ export default async function DashboardPage() {
           ) : (
             <ul className="divide-y divide-slate-100">
               {d.open.map((s) => (
-                <li key={s.id} className="flex items-center gap-4 px-5 py-3">
-                  <div className="tabular w-24 text-sm font-semibold">
+                <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-5">
+                  <div className="tabular w-20 shrink-0 text-sm font-semibold sm:w-24">
                     {formatTime(new Date(s.starts_at), tz)}
                     <p className="text-xs font-normal text-slate-500">{formatDayLabel(new Date(s.starts_at), tz, now)}</p>
                   </div>
@@ -190,8 +176,10 @@ export default async function DashboardPage() {
                       Onda {s.current_wave ?? 0} · {s.offers} clientes avisados
                     </p>
                   </div>
-                  <span className="tabular text-sm">{formatMoney(s.price_cents)}</span>
-                  {s.campaign_status && <CampaignStatus status={s.campaign_status} />}
+                  <div className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0">
+                    <span className="tabular text-sm">{formatMoney(s.price_cents)}</span>
+                    {s.campaign_status && <CampaignStatus status={s.campaign_status} />}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -209,8 +197,8 @@ export default async function DashboardPage() {
           ) : (
             <ul className="divide-y divide-slate-100">
               {d.recent.map((r) => (
-                <li key={r.id} className="flex items-center gap-4 px-5 py-3">
-                  <div className="tabular w-24 text-sm font-semibold">
+                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-5">
+                  <div className="tabular w-20 shrink-0 text-sm font-semibold sm:w-24">
                     {formatTime(new Date(r.starts_at), tz)}
                     <p className="text-xs font-normal text-slate-500">{formatDayLabel(new Date(r.starts_at), tz, now)}</p>
                   </div>
@@ -221,8 +209,10 @@ export default async function DashboardPage() {
                       {r.source === "waitlist" && <><Clock className="mx-1 inline size-3" />lista de espera</>}
                     </p>
                   </div>
-                  <span className="tabular text-sm">{formatMoney(r.price_cents)}</span>
-                  <RecoveryKindBadge kind={r.recovery_kind} />
+                  <div className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0">
+                    <span className="tabular text-sm">{formatMoney(r.price_cents)}</span>
+                    <RecoveryKindBadge kind={r.recovery_kind} />
+                  </div>
                 </li>
               ))}
             </ul>
