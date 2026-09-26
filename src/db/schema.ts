@@ -1,5 +1,6 @@
 // Espelho tipado de db/migrations/*.sql. As migrations SQL são a fonte da
 // verdade (a exclusion constraint anti-reserva-dupla não é expressável aqui).
+import { randomBytes } from "node:crypto";
 import {
   bigserial,
   boolean,
@@ -84,6 +85,10 @@ export const customers = pgTable("customers", {
   optedInAt: ts("opted_in_at"),
   optedOutAt: ts("opted_out_at"),
   notes: text("notes"),
+  portalToken: text("portal_token")
+    .notNull()
+    .$defaultFn(() => randomBytes(18).toString("base64url")),
+  deletedAt: ts("deleted_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -135,7 +140,7 @@ export const waitlistEntries = pgTable("waitlist_entries", {
   serviceId: uuid("service_id"),
   windowStart: ts("window_start").notNull(),
   windowEnd: ts("window_end").notNull(),
-  status: text("status").$type<"active" | "fulfilled" | "cancelled">().notNull().default("active"),
+  status: text("status").$type<"active" | "fulfilled" | "cancelled" | "expired">().notNull().default("active"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -152,7 +157,7 @@ export const campaigns = pgTable("campaigns", {
   endedAt: ts("ended_at"),
 });
 
-export type OfferStatus = "sent" | "clicked" | "accepted" | "lost" | "declined" | "expired";
+export type OfferStatus = "sent" | "clicked" | "accepted" | "lost" | "declined" | "expired" | "failed";
 
 export const offers = pgTable("offers", {
   id: id(),
@@ -220,4 +225,18 @@ export const apiKeys = pgTable("api_keys", {
   createdAt: ts("created_at").notNull().defaultNow(),
   lastUsedAt: ts("last_used_at"),
   revokedAt: ts("revoked_at"),
+});
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: text("id").primaryKey(),
+  userId: uuid("user_id").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  usedAt: ts("used_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: ts("window_start").notNull(),
+  count: integer("count").notNull(),
 });
