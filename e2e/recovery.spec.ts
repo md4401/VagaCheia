@@ -5,6 +5,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 const shots = process.env.E2E_SCREENSHOTS;
 
+// Ações destrutivas pedem confirmação (window.confirm): o teste aceita.
+test.beforeEach(({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+});
+
 async function login(page: Page) {
   await page.goto("/login");
   await page.getByLabel("E-mail").fill("demo@vagacheia.com");
@@ -42,7 +47,8 @@ async function openPendingOffer(page: Page) {
 async function cancelUpcoming(page: Page) {
   await page.goto("/app/agenda");
   const cancel = page.locator('li[data-recovered="false"]').getByRole("button", { name: "Cancelar e recuperar vaga" });
-  for (let day = 1; day <= 7; day++) {
+  // Começa amanhã: hoje o horário pode estar perto demais para virar vaga.
+  for (let day = 1; day <= 14; day++) {
     const before = page.url();
     await page.getByRole("link", { name: "Próximo dia" }).click();
     await page.waitForURL((url) => url.toString() !== before);
@@ -51,7 +57,7 @@ async function cancelUpcoming(page: Page) {
       return;
     }
   }
-  throw new Error("nenhum horário para cancelar nos próximos 7 dias — rode npm run db:reset && npm run db:seed");
+  throw new Error("nenhum horário para cancelar nos próximos 14 dias — rode npm run db:reset && npm run db:seed");
 }
 
 async function recoveredToday(page: Page) {
@@ -79,7 +85,8 @@ test("cancelamento vira horário recuperado", async ({ page }) => {
 
   // A campanha registra a trilha completa.
   await page.goto("/app/campaigns");
-  await page.getByRole("row").nth(1).getByRole("link").click();
+  // A campanha que acabou de ser preenchida (outros testes podem ter criado outras antes).
+  await page.getByRole("row").filter({ hasText: "Preenchida" }).first().getByRole("link").click();
   await expect(page.getByText("Receita recuperada ·")).toBeVisible();
   await expect(page.getByText("Reservou")).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/5-campanha.png`, fullPage: true });

@@ -23,6 +23,15 @@ export async function hitRateLimit(db: Db, key: string, limit: number, windowSec
   return { allowed: count <= limit, retryAfterSec };
 }
 
+/** Consulta sem contar: a janela ainda está estourada? (para contar só falhas) */
+export async function isRateLimited(db: Db, key: string, limit: number, windowSec: number, now = new Date()): Promise<RateLimitResult> {
+  const [row] = await db.select().from(rateLimits).where(eq(rateLimits.key, key));
+  if (!row) return { allowed: true, retryAfterSec: 0 };
+  const windowEnd = row.windowStart.getTime() + windowSec * 1000;
+  if (windowEnd <= now.getTime() || row.count < limit) return { allowed: true, retryAfterSec: 0 };
+  return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((windowEnd - now.getTime()) / 1000)) };
+}
+
 export async function resetRateLimit(db: Db, key: string) {
   await db.delete(rateLimits).where(eq(rateLimits.key, key));
 }

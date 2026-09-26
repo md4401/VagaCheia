@@ -13,18 +13,23 @@ import { ensureSubscription } from "@/modules/billing/service";
 import { sendEmail } from "@/modules/email";
 import { passwordResetEmail, welcomeEmail } from "@/modules/email/templates";
 import { createResetToken, resetPassword } from "@/modules/auth/password-reset";
-import { clientIp, hitRateLimit, resetRateLimit, retryMessage } from "@/modules/security/rate-limit";
+import { clientIp, hitRateLimit, isRateLimited, resetRateLimit, retryMessage } from "@/modules/security/rate-limit";
 
 export async function login(form: FormData) {
   const email = str(form, "email").toLowerCase();
-  // Força bruta: limita por IP e por conta.
+  // Força bruta: conta só tentativas erradas, por IP e por conta.
   const ip = await clientIp();
-  for (const [key, limit] of [[`login:ip:${ip}`, 30], [`login:email:${email}`, 8]] as const) {
-    const r = await hitRateLimit(db, key, limit, 15 * 60);
+  const limits = [
+    [`login:ip:${ip}`, 30],
+    [`login:email:${email}`, 8],
+  ] as const;
+  for (const [key, limit] of limits) {
+    const r = await isRateLimited(db, key, limit, 15 * 60);
     if (!r.allowed) redirect(`/login?error=${encodeURIComponent(retryMessage(r.retryAfterSec))}`);
   }
   const [user] = await db.select().from(users).where(eq(users.email, email));
   if (!user || !(await verifyPassword(str(form, "password"), user.passwordHash))) {
+    for (const [key, limit] of limits) await hitRateLimit(db, key, limit, 15 * 60);
     redirect("/login?error=E-mail ou senha inválidos");
   }
   await resetRateLimit(db, `login:email:${email}`);

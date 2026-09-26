@@ -192,7 +192,15 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
                         <AppointmentStatus status={a.status} />
                       </span>
                     </div>
-                    <p className="mt-0.5 text-slate-700">{it.customer ?? "Avulso"}</p>
+                    <p className="mt-0.5 text-slate-700">
+                      {a.customerId ? (
+                        <Link href={`/app/customers/${a.customerId}`} className="hover:underline" data-testid="customer-link">
+                          {it.customer}
+                        </Link>
+                      ) : (
+                        "Avulso"
+                      )}
+                    </p>
                     <p className="text-xs text-slate-500">{it.service} · {formatMoney(a.priceCents)}</p>
                     {active && (
                       <div className="mt-2 flex flex-wrap gap-3 text-xs">

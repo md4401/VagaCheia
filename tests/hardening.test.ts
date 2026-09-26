@@ -238,3 +238,14 @@ describe("LGPD: exclusão de dados", () => {
     expect(await db.$count(appointments, and(eq(appointments.customerId, offer.customerId), eq(appointments.source, "recovery")))).toBe(1);
   });
 });
+
+describe("limite só de falhas", () => {
+  it("isRateLimited não conta, só consulta", async () => {
+    const { isRateLimited } = await import("@/modules/security/rate-limit");
+    for (let i = 0; i < 5; i++) expect((await isRateLimited(db, "p:1", 2, 60, NOW)).allowed).toBe(true);
+    await hitRateLimit(db, "p:1", 2, 60, NOW);
+    await hitRateLimit(db, "p:1", 2, 60, NOW);
+    expect((await isRateLimited(db, "p:1", 2, 60, NOW)).allowed).toBe(false);
+    expect((await isRateLimited(db, "p:1", 2, 60, min(2))).allowed).toBe(true);
+  });
+});

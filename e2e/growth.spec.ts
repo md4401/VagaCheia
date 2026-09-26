@@ -3,6 +3,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 const shots = process.env.E2E_SCREENSHOTS;
 
+// Ações destrutivas pedem confirmação (window.confirm): o teste aceita.
+test.beforeEach(({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+});
+
 async function login(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("E-mail").fill(email);

@@ -134,7 +134,7 @@ async function main() {
   const todayKey = dateKey(now, TZ);
   for (const p of profiles) {
     let t = now.getTime() - between(150, 185) * DAY;
-    const stop = p.lapsed ? now.getTime() - between(50, 90) * DAY : now.getTime() + 7 * DAY;
+    const stop = p.lapsed ? now.getTime() - between(50, 90) * DAY : now.getTime() + 21 * DAY;
     while (t < stop) {
       let day = new Date(t);
       while (!isWorkDay(day)) day = new Date(day.getTime() + DAY);
