@@ -7,19 +7,35 @@ test.beforeEach(({ page }) => {
   page.on("dialog", (dialog) => dialog.accept());
 });
 
+/**
+ * Clica, um a um, nos atendimentos comuns (não recuperados) visíveis na agenda,
+ * até achar um cujo painel de detalhes mostre "Remarcar" (ou seja, ainda é futuro).
+ */
+async function selectAppointmentWithRemarcar(page: Page) {
+  const buttons = page.locator('button[data-testid="agenda-appt"][data-recovered="false"]');
+  const detail = page.getByTestId("agenda-detail");
+  const count = await buttons.count();
+  for (let i = 0; i < count; i++) {
+    await buttons.nth(i).click();
+    if (await detail.getByText("Remarcar").count()) return detail;
+  }
+  return null;
+}
+
 /** Avança na agenda até um dia com atendimento comum (pula domingo/feriado). */
 async function gotoDayWithAppointments(page: Page, { includeToday = false } = {}) {
   await page.goto("/app/agenda");
-  const items = page.locator('li[data-recovered="false"]');
   // Hoje (se ainda houver horários futuros) e depois os próximos dias.
-  if (includeToday && (await items.filter({ has: page.getByText("Remarcar") }).count())) {
-    return items.filter({ has: page.getByText("Remarcar") });
+  if (includeToday) {
+    const found = await selectAppointmentWithRemarcar(page);
+    if (found) return found;
   }
   for (let day = 1; day <= 14; day++) {
     const before = page.url();
     await page.getByRole("link", { name: "Próximo dia" }).click();
     await page.waitForURL((u) => u.toString() !== before);
-    if (await items.count()) return items.filter({ has: page.getByText("Remarcar") });
+    const found = await selectAppointmentWithRemarcar(page);
+    if (found) return found;
   }
   throw new Error("nenhum atendimento nos próximos 14 dias — rode npm run db:reset && npm run db:seed");
 }

@@ -189,6 +189,7 @@ export function AgendaCalendar({
                         <button
                           key={it.id}
                           type="button"
+                          data-testid="agenda-slot"
                           onClick={() => setSelectedId(it.id)}
                           className={cn(
                             "absolute inset-x-1 overflow-hidden rounded-md border-l-4 p-1.5 text-left text-[11px] shadow-sm transition-shadow hover:shadow-md",
@@ -209,6 +210,8 @@ export function AgendaCalendar({
                       <button
                         key={it.id}
                         type="button"
+                        data-testid="agenda-appt"
+                        data-recovered={it.recovered}
                         onClick={() => setSelectedId(it.id)}
                         className={cn(
                           "absolute inset-x-1 overflow-hidden rounded-md p-1.5 text-left text-[11px] shadow-sm transition-shadow hover:shadow-md",
@@ -238,7 +241,7 @@ export function AgendaCalendar({
 
       {/* Painel de detalhes do item selecionado */}
       {selected && selectedBarber && (
-        <div className="border-t border-slate-100 p-4 sm:p-5">
+        <div className="border-t border-slate-100 p-4 sm:p-5" data-testid="agenda-detail">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
               <span className="size-2.5 rounded-full" style={{ backgroundColor: selectedBarber.color }} />
@@ -283,7 +286,7 @@ export function AgendaCalendar({
             <div className="space-y-3 text-sm">
               <p className="text-slate-700">
                 {selected.customerId ? (
-                  <Link href={`/app/customers/${selected.customerId}`} className="font-medium hover:underline">
+                  <Link href={`/app/customers/${selected.customerId}`} data-testid="customer-link" className="font-medium hover:underline">
                     {selected.customer}
                   </Link>
                 ) : (

@@ -46,15 +46,21 @@ async function openPendingOffer(page: Page) {
 /** Cancela o próximo horário comum (não recuperado) nos próximos dias. */
 async function cancelUpcoming(page: Page) {
   await page.goto("/app/agenda");
-  const cancel = page.locator('li[data-recovered="false"]').getByRole("button", { name: "Cancelar e recuperar vaga" });
+  const buttons = page.locator('button[data-testid="agenda-appt"][data-recovered="false"]');
+  const detail = page.getByTestId("agenda-detail");
+  const cancelBtn = detail.getByRole("button", { name: "Cancelar e recuperar vaga" });
   // Começa amanhã: hoje o horário pode estar perto demais para virar vaga.
   for (let day = 1; day <= 14; day++) {
     const before = page.url();
     await page.getByRole("link", { name: "Próximo dia" }).click();
     await page.waitForURL((url) => url.toString() !== before);
-    if (await cancel.count()) {
-      await cancel.first().click();
-      return;
+    const count = await buttons.count();
+    for (let i = 0; i < count; i++) {
+      await buttons.nth(i).click();
+      if (await cancelBtn.count()) {
+        await cancelBtn.click();
+        return;
+      }
     }
   }
   throw new Error("nenhum horário para cancelar nos próximos 14 dias — rode npm run db:reset && npm run db:seed");
@@ -73,7 +79,10 @@ test("cancelamento vira horário recuperado", async ({ page }) => {
   if (shots) await page.screenshot({ path: `${shots}/1-dashboard.png`, fullPage: true });
 
   await cancelUpcoming(page);
-  await expect(page.getByText("Vaga aberta ·").first()).toBeVisible();
+  // O cancelamento redireciona de volta para a agenda; a vaga recém-criada
+  // aparece como um bloco de "vaga" no calendário — clica para ver os detalhes.
+  await page.getByTestId("agenda-slot").first().click();
+  await expect(page.getByTestId("agenda-detail").getByText("Vaga aberta ·")).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/2-agenda.png`, fullPage: true });
 
   // O cliente mais bem ranqueado recebeu a oferta no WhatsApp.
