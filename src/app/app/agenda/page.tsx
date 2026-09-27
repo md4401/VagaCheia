@@ -1,12 +1,13 @@
 import { and, asc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
-import { ChevronLeft, ChevronRight, Megaphone, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Megaphone } from "lucide-react";
 import Link from "next/link";
-import { AppointmentStatus, CampaignStatus } from "@/components/status";
-import { Alert, Card, CardHeader, Field, Input, PageHeader, Select, cn } from "@/components/ui";
+import { AgendaCalendar, type CalItem } from "@/components/agenda-calendar";
+import { barberColor } from "@/lib/barber-colors";
+import { Alert, Card, CardHeader, Field, Input, PageHeader, Select } from "@/components/ui";
 import { db } from "@/db";
 import { appointments, barbers, campaigns, customers, openSlots, services } from "@/db/schema";
 import { formatMoney, formatPhone } from "@/lib/format";
-import { addMinutes, dateKey, dayRange, formatLongDate, formatTime, parseDateKey, zonedParts, zonedTime } from "@/lib/time";
+import { addMinutes, dateKey, dayRange, formatLongDate, parseDateKey, zonedParts, zonedTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 import { MIN_LEAD_MIN } from "@/modules/ranking/waves";
 import {
@@ -17,7 +18,7 @@ import {
   outcomeAction,
   rescheduleAction,
 } from "./actions";
-import { SubmitButton, SubmitLink } from "@/components/submit-button";
+import { SubmitButton } from "@/components/submit-button";
 
 type Item =
   | { kind: "appt"; start: Date; end: Date; data: typeof appointments.$inferSelect; customer: string | null; service: string }
@@ -94,6 +95,48 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
   const error = typeof sp.error === "string" ? sp.error : null;
   const moved = Boolean(sp.moved);
 
+  const barberInfos = barberRows.map((b, i) => {
+    const c = barberColor(i);
+    return { id: b.id, name: b.name, color: c.bg, textColor: c.text };
+  });
+
+  const calItems: CalItem[] = barberRows.flatMap((barber) =>
+    itemsFor(barber.id).map((it): CalItem => {
+      if (it.kind === "gap") {
+        return { kind: "gap", barberId: barber.id, startMs: it.start.getTime(), endMs: it.end.getTime() };
+      }
+      if (it.kind === "slot") {
+        return {
+          kind: "slot",
+          id: it.data.id,
+          barberId: barber.id,
+          startMs: it.start.getTime(),
+          endMs: it.end.getTime(),
+          service: it.service,
+          priceCents: it.data.priceCents,
+          slotStatus: it.data.status as "open" | "expired",
+          campaignId: it.campaign?.id ?? null,
+          campaignStatus: it.campaign?.status ?? null,
+          currentWave: it.campaign?.currentWave ?? null,
+          offers: 0,
+        };
+      }
+      return {
+        kind: "appt",
+        id: it.data.id,
+        barberId: barber.id,
+        startMs: it.start.getTime(),
+        endMs: it.end.getTime(),
+        customer: it.customer,
+        customerId: it.data.customerId,
+        service: it.service,
+        priceCents: it.data.priceCents,
+        status: it.data.status,
+        recovered: it.data.source !== "manual",
+      };
+    }),
+  );
+
   return (
     <>
       <PageHeader
@@ -114,151 +157,25 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {moved && <div className="mb-4"><Alert tone="green">Atendimento remarcado. Se o horário antigo ainda dava tempo, ele já está sendo oferecido.</Alert></div>}
 
-      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {barberRows.map((barber) => (
-          <Card key={barber.id}>
-            <CardHeader title={barber.name} subtitle={`${apptRows.filter((r) => r.appt.barberId === barber.id).length} atendimentos`} />
-            <ul className="space-y-2 p-3">
-              {itemsFor(barber.id).map((it) => {
-                const time = `${formatTime(it.start, tz)}–${formatTime(it.end, tz)}`;
-                if (it.kind === "gap") {
-                  return (
-                    <li key={`gap-${it.start.toISOString()}`} className="flex items-center justify-between rounded-lg border border-dashed border-slate-200 px-3 py-2 text-sm text-slate-500">
-                      <span className="tabular">{time} · livre</span>
-                      {defaultService && (
-                        <form action={openSlotAction}>
-                          <input type="hidden" name="date" value={key} />
-                          <input type="hidden" name="time" value={formatTime(it.start, tz)} />
-                          <input type="hidden" name="barberId" value={barber.id} />
-                          <input type="hidden" name="serviceId" value={defaultService.id} />
-                          <SubmitButton size="sm" variant="ghost" pendingText="Abrindo…" title={`Oferecer ${formatTime(it.start, tz)} (${defaultService.name}) aos clientes`}>
-                            <Megaphone className="size-3.5" /> Oferecer {formatTime(it.start, tz)}
-                          </SubmitButton>
-                        </form>
-                      )}
-                    </li>
-                  );
-                }
-                if (it.kind === "slot") {
-                  return (
-                    <li key={it.data.id} className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="tabular font-medium">{time}</span>
-                        {it.campaign ? <CampaignStatus status={it.campaign.status} /> : null}
-                      </div>
-                      <p className="mt-0.5 text-xs text-slate-600">
-                        Vaga aberta · {it.service} · {formatMoney(it.data.priceCents)}
-                        {it.campaign && ` · onda ${it.campaign.currentWave}`}
-                      </p>
-                      {it.data.status === "open" && (
-                        <div className="mt-2 flex gap-2">
-                          {it.campaign && (
-                            <Link href={`/app/campaigns/${it.campaign.id}`} className="text-xs font-medium text-blue-700 hover:underline">
-                              Ver candidatos
-                            </Link>
-                          )}
-                          <form action={closeSlotAction}>
-                            <input type="hidden" name="id" value={it.data.id} />
-                            <input type="hidden" name="date" value={key} />
-                            <SubmitLink className="text-xs text-slate-500 hover:text-slate-900" confirm="Fechar esta vaga? Os clientes deixam de receber a oferta.">
-                              Fechar vaga
-                            </SubmitLink>
-                          </form>
-                        </div>
-                      )}
-                    </li>
-                  );
-                }
-                const a = it.data;
-                const active = a.status === "scheduled" || a.status === "confirmed";
-                const recovered = a.source !== "manual";
-                return (
-                  <li
-                    key={a.id}
-                    data-recovered={recovered}
-                    className={cn(
-                      "rounded-lg border px-3 py-2 text-sm",
-                      recovered ? "border-green-200 bg-green-50" : "border-slate-200 bg-slate-50",
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="tabular font-medium">{time}</span>
-                      <span className="flex items-center gap-1.5">
-                        {recovered && (
-                          <span className="flex items-center gap-1 text-xs font-medium text-green-700">
-                            <Sparkles className="size-3" /> Recuperado
-                          </span>
-                        )}
-                        <AppointmentStatus status={a.status} />
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-slate-700">
-                      {a.customerId ? (
-                        <Link href={`/app/customers/${a.customerId}`} className="hover:underline" data-testid="customer-link">
-                          {it.customer}
-                        </Link>
-                      ) : (
-                        "Avulso"
-                      )}
-                    </p>
-                    <p className="text-xs text-slate-500">{it.service} · {formatMoney(a.priceCents)}</p>
-                    {active && (
-                      <div className="mt-2 flex flex-wrap gap-3 text-xs">
-                        {a.startsAt > now ? (
-                          <form action={cancelAppointmentAction}>
-                            <input type="hidden" name="id" value={a.id} />
-                            <input type="hidden" name="date" value={key} />
-                            <SubmitLink
-                              className="font-medium text-red-600 hover:underline"
-                              title="Cancela e oferece a vaga automaticamente"
-                              confirm="Cancelar este atendimento e oferecer a vaga para outros clientes?"
-                              pendingText="Cancelando…"
-                            >
-                              Cancelar e recuperar vaga
-                            </SubmitLink>
-                          </form>
-                        ) : null}
-                        {a.startsAt > now ? (
-                          <details className="w-full">
-                            <summary className="cursor-pointer text-slate-600 hover:text-slate-900">Remarcar</summary>
-                            <form action={rescheduleAction} className="mt-2 grid grid-cols-2 gap-2">
-                              <input type="hidden" name="id" value={a.id} />
-                              <input type="hidden" name="date" value={key} />
-                              <Input name="newDate" type="date" defaultValue={key} required aria-label="Nova data" className="h-8" />
-                              <Input name="time" type="time" step={900} required aria-label="Novo horário" className="h-8" />
-                              <Select name="barberId" defaultValue={a.barberId} aria-label="Barbeiro" className="h-8">
-                                {barberRows.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                              </Select>
-                              <SubmitButton size="sm" variant="secondary" pendingText="Remarcando…">Remarcar</SubmitButton>
-                              <p className="col-span-2 text-[11px] text-slate-500">O horário antigo vira vaga e é oferecido aos clientes.</p>
-                            </form>
-                          </details>
-                        ) : (
-                          <>
-                            <form action={outcomeAction}>
-                              <input type="hidden" name="id" value={a.id} />
-                              <input type="hidden" name="date" value={key} />
-                              <input type="hidden" name="outcome" value="completed" />
-                              <SubmitLink className="font-medium text-green-700 hover:underline">Concluir</SubmitLink>
-                            </form>
-                            <form action={outcomeAction}>
-                              <input type="hidden" name="id" value={a.id} />
-                              <input type="hidden" name="date" value={key} />
-                              <input type="hidden" name="outcome" value="no_show" />
-                              <SubmitLink className="text-slate-500 hover:underline" confirm="Marcar que o cliente não veio?">Não veio</SubmitLink>
-                            </form>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-              {!worksToday && itemsFor(barber.id).length === 0 && <li className="px-2 py-6 text-center text-sm text-slate-400">Fechado</li>}
-            </ul>
-          </Card>
-        ))}
-      </div>
+      <Card>
+        <AgendaCalendar
+          barbers={barberInfos}
+          items={calItems}
+          dayOpenMs={dayOpen.getTime()}
+          dayCloseMs={dayClose.getTime()}
+          nowMs={now.getTime()}
+          tz={tz}
+          dateKey={key}
+          worksToday={worksToday}
+          defaultServiceId={defaultService?.id}
+          barberOptions={barberRows.map((b) => ({ id: b.id, name: b.name }))}
+          cancelAppointmentAction={cancelAppointmentAction}
+          closeSlotAction={closeSlotAction}
+          outcomeAction={outcomeAction}
+          rescheduleAction={rescheduleAction}
+          openSlotAction={openSlotAction}
+        />
+      </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
