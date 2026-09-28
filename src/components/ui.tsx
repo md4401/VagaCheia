@@ -6,7 +6,6 @@ export function cn(...classes: (string | false | null | undefined)[]) {
 
 const buttonVariants = {
   primary: "bg-slate-900 text-white shadow-sm hover:bg-slate-800 active:bg-slate-950",
-  accent: "bg-accent text-white shadow-sm hover:bg-indigo-700 active:bg-indigo-800",
   secondary: "border border-slate-200 bg-white text-slate-900 shadow-sm hover:bg-slate-50 active:bg-slate-100",
   ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200",
   danger: "border border-red-200 bg-white text-red-600 hover:bg-red-50 active:bg-red-100",
@@ -71,6 +70,32 @@ export function Badge({ tone = "slate", children }: { tone?: BadgeTone; children
     <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset", badgeTones[tone])}>
       {children}
     </span>
+  );
+}
+
+/** Linha de tabela expansível (`<details>` num `<td colSpan>`), usada em
+ * listagens com um resumo clicável e um formulário de edição escondido
+ * embaixo (Barbeiros, Serviços, Lista de espera). */
+export function ExpandableRow({
+  colSpan,
+  summaryClassName,
+  summary,
+  children,
+}: {
+  colSpan: number;
+  summaryClassName: string;
+  summary: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <tr>
+      <td colSpan={colSpan} className="p-0">
+        <details>
+          <summary className={summaryClassName}>{summary}</summary>
+          {children}
+        </details>
+      </td>
+    </tr>
   );
 }
 

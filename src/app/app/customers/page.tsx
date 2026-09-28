@@ -4,6 +4,7 @@ import { Alert, Badge, Card, CardHeader, Field, Input, PageHeader, Table, Td, Te
 import { SubmitButton } from "@/components/submit-button";
 import { db } from "@/db";
 import { formatPhone } from "@/lib/format";
+import { buildQueryString } from "@/lib/query-string";
 import { requireOwner } from "@/modules/auth/session";
 import { classifyRecovery, DEFAULT_INTERVAL_DAYS } from "@/modules/ranking/score";
 import { addCustomerAction, importCustomersAction, importHistoryAction, toggleOptInAction } from "./actions";
@@ -78,15 +79,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
     SELECT count(*)::int AS total, count(*) FILTER (WHERE opted_in)::int AS "optedIn"
     FROM customers WHERE organization_id = ${org.id} AND deleted_at IS NULL`)) as unknown as { total: number; optedIn: number }[];
 
-  const qs = (overrides: Record<string, string>) => {
-    const params = new URLSearchParams({ ...(q && { q }), ...(filter && { filter }), ...(sort !== "name" && { sort }) });
-    for (const [k, v] of Object.entries(overrides)) {
-      if (v) params.set(k, v);
-      else params.delete(k);
-    }
-    const str = params.toString();
-    return str ? `?${str}` : "";
-  };
+  const qs = (overrides: Record<string, string>) =>
+    buildQueryString({ ...(q && { q }), ...(filter && { filter }), ...(sort !== "name" && { sort }) }, overrides);
   const sortLink = (key: string, label: string) => (
     <Link href={`/app/customers${qs({ sort: key })}`} className={sort === key ? "font-semibold text-slate-900" : "hover:text-slate-700"}>
       {label}

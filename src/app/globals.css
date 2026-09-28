@@ -3,11 +3,9 @@
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --color-brand: #0f172a;
   --color-accent: #4338ca;
   --color-accent-soft: #eef2ff;
   --color-recovered: #16a34a;
-  --color-recovered-soft: #dcfce7;
 }
 
 body {

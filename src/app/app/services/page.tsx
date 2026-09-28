@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { Alert, Badge, Card, CardHeader, Field, Input, PageHeader, Table, Th } from "@/components/ui";
+import { Alert, Badge, Card, CardHeader, ExpandableRow, Field, Input, PageHeader, Table, Th } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { StopPropagation } from "@/components/stop-propagation";
 import { db } from "@/db";
@@ -23,55 +23,59 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
             <thead><tr><Th /><Th>Serviço</Th><Th>Duração</Th><Th>Preço</Th><Th>Status</Th><Th /></tr></thead>
             <tbody>
               {rows.map((s, i) => (
-                <tr key={s.id}>
-                  <td colSpan={6} className="p-0">
-                    <details>
-                      <summary className="grid cursor-pointer grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-2 border-b border-slate-100 px-5 py-3 text-sm text-slate-700 marker:content-none [&::-webkit-details-marker]:hidden">
-                        <StopPropagation className="flex flex-col">
-                          <form action={moveServiceAction}>
-                            <input type="hidden" name="id" value={s.id} />
-                            <input type="hidden" name="direction" value="up" />
-                            <button type="submit" disabled={i === 0} className="text-slate-400 hover:text-slate-900 disabled:opacity-20" aria-label="Mover para cima">
-                              <ChevronUp className="size-3.5" />
-                            </button>
-                          </form>
-                          <form action={moveServiceAction}>
-                            <input type="hidden" name="id" value={s.id} />
-                            <input type="hidden" name="direction" value="down" />
-                            <button type="submit" disabled={i === rows.length - 1} className="text-slate-400 hover:text-slate-900 disabled:opacity-20" aria-label="Mover para baixo">
-                              <ChevronDown className="size-3.5" />
-                            </button>
-                          </form>
-                        </StopPropagation>
-                        <span className="min-w-0">
-                          <span className="font-medium text-slate-900">{s.name}</span>
-                          {s.category && <span className="ml-1.5 text-xs text-slate-400">· {s.category}</span>}
-                        </span>
-                        <span className="tabular w-20">
-                          {s.durationMin} min
-                          {s.bufferMin > 0 && <span className="ml-1 text-xs text-slate-400">+{s.bufferMin}</span>}
-                        </span>
-                        <span className="tabular w-24">{formatMoney(s.priceCents)}</span>
-                        <span>{s.active ? <Badge tone="green">Ativo</Badge> : <Badge>Inativo</Badge>}</span>
-                        <StopPropagation className="flex justify-end gap-1 text-right">
-                          <form action={duplicateServiceAction}>
-                            <input type="hidden" name="id" value={s.id} />
-                            <SubmitButton size="sm" variant="ghost" pendingText="Duplicando…">
-                              Duplicar
-                            </SubmitButton>
-                          </form>
-                          <form action={toggleServiceAction}>
-                            <input type="hidden" name="id" value={s.id} />
-                            <SubmitButton
-                              size="sm"
-                              variant="ghost"
-                              confirm={s.active ? "Desativar este serviço? Ele deixa de aparecer na agenda." : undefined}
-                            >
-                              {s.active ? "Desativar" : "Ativar"}
-                            </SubmitButton>
-                          </form>
-                        </StopPropagation>
-                      </summary>
+                <ExpandableRow
+                  key={s.id}
+                  colSpan={6}
+                  summaryClassName="grid cursor-pointer grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-2 border-b border-slate-100 px-5 py-3 text-sm text-slate-700 marker:content-none [&::-webkit-details-marker]:hidden"
+                  summary={
+                    <>
+                      <StopPropagation className="flex flex-col">
+                        <form action={moveServiceAction}>
+                          <input type="hidden" name="id" value={s.id} />
+                          <input type="hidden" name="direction" value="up" />
+                          <button type="submit" disabled={i === 0} className="text-slate-400 hover:text-slate-900 disabled:opacity-20" aria-label="Mover para cima">
+                            <ChevronUp className="size-3.5" />
+                          </button>
+                        </form>
+                        <form action={moveServiceAction}>
+                          <input type="hidden" name="id" value={s.id} />
+                          <input type="hidden" name="direction" value="down" />
+                          <button type="submit" disabled={i === rows.length - 1} className="text-slate-400 hover:text-slate-900 disabled:opacity-20" aria-label="Mover para baixo">
+                            <ChevronDown className="size-3.5" />
+                          </button>
+                        </form>
+                      </StopPropagation>
+                      <span className="min-w-0">
+                        <span className="font-medium text-slate-900">{s.name}</span>
+                        {s.category && <span className="ml-1.5 text-xs text-slate-400">· {s.category}</span>}
+                      </span>
+                      <span className="tabular w-20">
+                        {s.durationMin} min
+                        {s.bufferMin > 0 && <span className="ml-1 text-xs text-slate-400">+{s.bufferMin}</span>}
+                      </span>
+                      <span className="tabular w-24">{formatMoney(s.priceCents)}</span>
+                      <span>{s.active ? <Badge tone="green">Ativo</Badge> : <Badge>Inativo</Badge>}</span>
+                      <StopPropagation className="flex justify-end gap-1 text-right">
+                        <form action={duplicateServiceAction}>
+                          <input type="hidden" name="id" value={s.id} />
+                          <SubmitButton size="sm" variant="ghost" pendingText="Duplicando…">
+                            Duplicar
+                          </SubmitButton>
+                        </form>
+                        <form action={toggleServiceAction}>
+                          <input type="hidden" name="id" value={s.id} />
+                          <SubmitButton
+                            size="sm"
+                            variant="ghost"
+                            confirm={s.active ? "Desativar este serviço? Ele deixa de aparecer na agenda." : undefined}
+                          >
+                            {s.active ? "Desativar" : "Ativar"}
+                          </SubmitButton>
+                        </form>
+                      </StopPropagation>
+                    </>
+                  }
+                >
                       <div className="border-b border-slate-100 bg-slate-50 px-5 py-4">
                         <form action={updateServiceAction} className="flex flex-wrap items-end gap-3">
                           <input type="hidden" name="id" value={s.id} />
@@ -89,9 +93,7 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
                           <SubmitButton pendingText="Salvando…" variant="secondary">Salvar</SubmitButton>
                         </form>
                       </div>
-                    </details>
-                  </td>
-                </tr>
+                </ExpandableRow>
               ))}
             </tbody>
           </Table>

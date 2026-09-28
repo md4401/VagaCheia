@@ -6,6 +6,7 @@ import { Card, Empty, PageHeader, Select, StatCard, Table, Td, Th } from "@/comp
 import { db } from "@/db";
 import { appointments, barbers, campaigns, openSlots, services } from "@/db/schema";
 import { formatMoney, percent } from "@/lib/format";
+import { buildQueryString } from "@/lib/query-string";
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 import { closeAllStuckAction } from "./actions";
@@ -77,15 +78,8 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/app/ca
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const qs = (overrides: Record<string, string>) => {
-    const params = new URLSearchParams({ ...(status && { status }), ...(barberId && { barberId }) });
-    for (const [k, v] of Object.entries(overrides)) {
-      if (v) params.set(k, v);
-      else params.delete(k);
-    }
-    const str = params.toString();
-    return str ? `?${str}` : "";
-  };
+  const qs = (overrides: Record<string, string>) =>
+    buildQueryString({ ...(status && { status }), ...(barberId && { barberId }) }, overrides);
 
   return (
     <>

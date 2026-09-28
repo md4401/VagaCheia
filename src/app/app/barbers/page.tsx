@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
-import { Alert, Badge, Card, CardHeader, Field, Input, PageHeader, Table, Th } from "@/components/ui";
+import { Alert, Badge, Card, CardHeader, ExpandableRow, Field, Input, PageHeader, Table, Th } from "@/components/ui";
 import { CopyButton } from "@/components/copy-button";
 import { StopPropagation } from "@/components/stop-propagation";
 import { SubmitButton } from "@/components/submit-button";
@@ -57,48 +57,52 @@ export default async function BarbersPage({ searchParams }: PageProps<"/app/barb
           <thead><tr><Th>Barbeiro</Th><Th>WhatsApp</Th><Th>Comissão</Th><Th>Acesso ao app</Th><Th>Status</Th><Th /></tr></thead>
           <tbody>
             {rows.map((b) => (
-              <tr key={b.id}>
-                <td colSpan={6} className="p-0">
-                  <details>
-                    <summary className="grid cursor-pointer grid-cols-[1fr_auto_auto_auto_auto_auto] items-center gap-3 border-b border-slate-100 px-4 py-3 text-sm text-slate-700 marker:content-none sm:px-5 [&::-webkit-details-marker]:hidden">
-                      <span className="flex min-w-0 items-center gap-2">
-                        {b.photoUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={b.photoUrl} alt="" className="size-7 shrink-0 rounded-full object-cover" />
-                        ) : (
-                          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-500">
-                            {b.name.charAt(0).toUpperCase()}
-                          </span>
-                        )}
-                        <span className="truncate font-medium text-slate-900">{b.name}</span>
-                      </span>
-                      <span className="hidden text-xs sm:inline">
-                        {b.phone ? (
-                          formatPhone(b.phone)
-                        ) : (
-                          <span className="font-medium text-amber-700" title="Sem WhatsApp: não consegue avisar vagas nem receber avisos">
-                            Sem WhatsApp
-                          </span>
-                        )}
-                      </span>
-                      <span className="tabular hidden text-xs text-slate-500 sm:inline">{b.commissionPercent}%</span>
-                      <span className="hidden text-xs sm:inline">
-                        {loginByBarber.has(b.id) ? <span className="text-slate-600">{loginByBarber.get(b.id)}</span> : <span className="text-slate-400">sem acesso</span>}
-                      </span>
-                      <span>{b.active ? <Badge tone="green">Ativo</Badge> : <Badge>Inativo</Badge>}</span>
-                      <StopPropagation>
-                        <form action={toggleBarberAction} className="text-right">
-                          <input type="hidden" name="id" value={b.id} />
-                          <SubmitButton
-                            size="sm"
-                            variant="ghost"
-                            confirm={b.active ? "Desativar este barbeiro? Ele deixa de aparecer na agenda." : undefined}
-                          >
-                            {b.active ? "Desativar" : "Ativar"}
-                          </SubmitButton>
-                        </form>
-                      </StopPropagation>
-                    </summary>
+              <ExpandableRow
+                key={b.id}
+                colSpan={6}
+                summaryClassName="grid cursor-pointer grid-cols-[1fr_auto_auto_auto_auto_auto] items-center gap-3 border-b border-slate-100 px-4 py-3 text-sm text-slate-700 marker:content-none sm:px-5 [&::-webkit-details-marker]:hidden"
+                summary={
+                  <>
+                    <span className="flex min-w-0 items-center gap-2">
+                      {b.photoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={b.photoUrl} alt="" className="size-7 shrink-0 rounded-full object-cover" />
+                      ) : (
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-500">
+                          {b.name.charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                      <span className="truncate font-medium text-slate-900">{b.name}</span>
+                    </span>
+                    <span className="hidden text-xs sm:inline">
+                      {b.phone ? (
+                        formatPhone(b.phone)
+                      ) : (
+                        <span className="font-medium text-amber-700" title="Sem WhatsApp: não consegue avisar vagas nem receber avisos">
+                          Sem WhatsApp
+                        </span>
+                      )}
+                    </span>
+                    <span className="tabular hidden text-xs text-slate-500 sm:inline">{b.commissionPercent}%</span>
+                    <span className="hidden text-xs sm:inline">
+                      {loginByBarber.has(b.id) ? <span className="text-slate-600">{loginByBarber.get(b.id)}</span> : <span className="text-slate-400">sem acesso</span>}
+                    </span>
+                    <span>{b.active ? <Badge tone="green">Ativo</Badge> : <Badge>Inativo</Badge>}</span>
+                    <StopPropagation>
+                      <form action={toggleBarberAction} className="text-right">
+                        <input type="hidden" name="id" value={b.id} />
+                        <SubmitButton
+                          size="sm"
+                          variant="ghost"
+                          confirm={b.active ? "Desativar este barbeiro? Ele deixa de aparecer na agenda." : undefined}
+                        >
+                          {b.active ? "Desativar" : "Ativar"}
+                        </SubmitButton>
+                      </form>
+                    </StopPropagation>
+                  </>
+                }
+              >
                     <div className="space-y-4 border-b border-slate-100 bg-slate-50 px-4 py-4 sm:px-5">
                       <form action={updateBarberAction} className="grid gap-3 sm:grid-cols-2">
                         <input type="hidden" name="id" value={b.id} />
@@ -144,9 +148,7 @@ export default async function BarbersPage({ searchParams }: PageProps<"/app/barb
                         </div>
                       )}
                     </div>
-                  </details>
-                </td>
-              </tr>
+              </ExpandableRow>
             ))}
           </tbody>
         </Table>
