@@ -11,13 +11,16 @@ import { formatDayLabel } from "@/lib/time";
 
 type Row = Record<string, string | number | null>;
 
+const WEEKDAY_LABELS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const BLOCK_LABELS: Record<number, string> = { 1: "0h–6h", 2: "6h–12h", 3: "12h–18h", 4: "18h–24h" };
+
 export default async function ReportsPage() {
   const { org } = await requireOwner();
   const now = new Date();
   const month = monthRange(now, org.timezone);
   const range = sql`${month.start.toISOString()}::timestamptz AND ${month.end.toISOString()}::timestamptz`;
 
-  const [holdout, byBarber, byOrigin, byWave] = await Promise.all([
+  const [holdout, byBarber, byOrigin, byWave, byDayHour] = await Promise.all([
     holdoutReport(db, org, now),
     db.execute(sql`
       SELECT b.name, b.commission_percent, b.monthly_goal_cents,
@@ -42,6 +45,14 @@ export default async function ReportsPage() {
       SELECT wave, count(*)::int AS sent, count(*) FILTER (WHERE status = 'accepted')::int AS accepted
       FROM offers WHERE organization_id = ${org.id} AND sent_at BETWEEN ${range}
       GROUP BY wave ORDER BY wave`) as unknown as Promise<Row[]>,
+    db.execute(sql`
+      SELECT extract(dow FROM s.starts_at AT TIME ZONE ${org.timezone})::int AS dow,
+             width_bucket(extract(hour FROM s.starts_at AT TIME ZONE ${org.timezone}), 0, 24, 4) AS block,
+             count(*)::int AS slots,
+             count(*) FILTER (WHERE s.status = 'filled')::int AS filled
+      FROM open_slots s
+      WHERE s.organization_id = ${org.id} AND s.created_at BETWEEN ${range}
+      GROUP BY 1, 2 HAVING count(*) >= 3 ORDER BY (count(*) FILTER (WHERE s.status = 'filled'))::numeric / count(*) DESC LIMIT 3`) as unknown as Promise<Row[]>,
   ]);
 
   return (
@@ -164,6 +175,29 @@ export default async function ReportsPage() {
           )}
         </Card>
       </div>
+
+      <Card className="mt-6">
+        <CardHeader
+          title="Melhor dia/hora para abrir vaga"
+          subtitle="Combinações com mais preenchimento neste mês (mínimo 3 vagas na combinação)"
+        />
+        {byDayHour.length === 0 ? (
+          <Empty>Ainda sem dados suficientes neste mês.</Empty>
+        ) : (
+          <Table>
+            <thead><tr><Th>Dia</Th><Th>Horário</Th><Th>Taxa de preenchimento</Th></tr></thead>
+            <tbody>
+              {byDayHour.map((r, i) => (
+                <tr key={i}>
+                  <Td className="font-medium">{WEEKDAY_LABELS[Number(r.dow)]}</Td>
+                  <Td>{BLOCK_LABELS[Number(r.block)] ?? "—"}</Td>
+                  <Td className="tabular">{percent(Number(r.filled) / Number(r.slots))} <span className="text-xs text-slate-400">({r.filled}/{r.slots})</span></Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
     </>
   );
 }

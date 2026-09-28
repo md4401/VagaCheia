@@ -5,7 +5,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { db } from "@/db";
 import { formatPhone } from "@/lib/format";
 import { requireOwner } from "@/modules/auth/session";
-import { classifyRecovery } from "@/modules/ranking/score";
+import { classifyRecovery, DEFAULT_INTERVAL_DAYS } from "@/modules/ranking/score";
 import { addCustomerAction, importCustomersAction, importHistoryAction, toggleOptInAction } from "./actions";
 
 type Row = {
@@ -160,6 +160,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
               {rows.map((c) => {
                 const daysSince = c.last_visit ? (now - new Date(c.last_visit).getTime()) / 86_400_000 : null;
                 const kind = classifyRecovery({ visits: c.visits, avgIntervalDays: c.median_gap, daysSinceLast: daysSince });
+                const cycleRatio = c.visits > 0 && daysSince !== null ? daysSince / (c.median_gap ?? DEFAULT_INTERVAL_DAYS) : null;
+                const almostLapsed = c.visits > 0 && kind !== "reactivation" && cycleRatio !== null && cycleRatio >= 1;
                 return (
                   <tr key={c.id}>
                     <Td>
@@ -175,6 +177,11 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
                     <Td className="tabular text-xs">
                       {daysSince === null ? "—" : `há ${Math.round(daysSince)} dias`}
                       {c.visits > 0 && kind === "reactivation" && <span className="ml-1.5"><Badge tone="amber">Sumido</Badge></span>}
+                      {almostLapsed && (
+                        <span className="ml-1.5" title="Já passou do ciclo habitual — deve estar pronto para um novo corte em breve">
+                          <Badge tone="slate">Quase sumido</Badge>
+                        </span>
+                      )}
                     </Td>
                     <Td className="tabular text-xs">{c.median_gap ? `${Math.round(c.median_gap)} dias` : "—"}</Td>
                     <Td className="tabular text-xs">{c.offers ? `${c.accepted}/${c.offers} aceitas` : "—"}</Td>

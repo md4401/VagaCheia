@@ -2,10 +2,11 @@
 
 import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { str } from "@/lib/actions";
 import { campaigns, openSlots } from "@/db/schema";
-import { runWave } from "@/modules/campaigns/engine";
+import { closeSlot, runWave } from "@/modules/campaigns/engine";
 import { requireOwner } from "@/modules/auth/session";
 
 /**
@@ -25,4 +26,20 @@ export async function reopenCampaignAction(form: FormData) {
     await runWave(db, id);
   }
   redirect(`/app/campaigns/${id}`);
+}
+
+/**
+ * Encerra de uma vez todas as campanhas "emperradas" (ondas esgotadas, ninguém
+ * aceitou, vaga continua aberta) — dono desiste de recuperar aquelas vagas.
+ */
+export async function closeAllStuckAction() {
+  const { org } = await requireOwner();
+  const stuck = await db
+    .select({ slotId: campaigns.openSlotId })
+    .from(campaigns)
+    .innerJoin(openSlots, eq(openSlots.id, campaigns.openSlotId))
+    .where(and(eq(campaigns.organizationId, org.id), eq(campaigns.status, "exhausted"), eq(openSlots.status, "open")));
+  for (const { slotId } of stuck) await closeSlot(db, org.id, slotId);
+  revalidatePath("/app/campaigns");
+  revalidatePath("/app");
 }

@@ -54,6 +54,17 @@ export default async function WaitlistPage({ searchParams }: PageProps<"/app/wai
                             {dateKey(entry.windowStart, tz) === dateKey(entry.windowEnd, tz)
                               ? `${formatDayLabel(entry.windowStart, tz, now)}, ${formatTime(entry.windowStart, tz)}–${formatTime(entry.windowEnd, tz)}`
                               : `até ${formatDayLabel(entry.windowEnd, tz, now)}`}
+                            {entry.status === "active" && (
+                              <span className="ml-1.5 text-slate-400">
+                                ·{" "}
+                                {(() => {
+                                  const hoursLeft = (entry.windowEnd.getTime() - now.getTime()) / 3_600_000;
+                                  if (hoursLeft <= 0) return "expirando";
+                                  if (hoursLeft < 24) return `expira em ${Math.round(hoursLeft)}h`;
+                                  return `expira em ${Math.round(hoursLeft / 24)}d`;
+                                })()}
+                              </span>
+                            )}
                           </span>
                           <span className="hidden text-xs text-slate-600 sm:inline">{barber ?? "Qualquer um"}</span>
                           <span>

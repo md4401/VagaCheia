@@ -48,6 +48,12 @@ export const getCurrentUser = cache(async () => {
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
+/** Id (hash) da sessão atual, para destacar/excluir na lista de "sessões ativas". */
+export async function getCurrentSessionId() {
+  const token = (await cookies()).get(COOKIE)?.value;
+  return token ? hashToken(token) : null;
+}
+
 /** Para páginas e actions do painel: garante sessão e devolve o tenant. */
 export async function requireUser() {
   const current = await getCurrentUser();

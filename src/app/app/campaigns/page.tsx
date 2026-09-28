@@ -1,12 +1,14 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { CampaignStatus } from "@/components/status";
+import { SubmitButton } from "@/components/submit-button";
 import { Card, Empty, PageHeader, Select, StatCard, Table, Td, Th } from "@/components/ui";
 import { db } from "@/db";
 import { appointments, barbers, campaigns, openSlots, services } from "@/db/schema";
 import { formatMoney, percent } from "@/lib/format";
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
+import { closeAllStuckAction } from "./actions";
 
 const STATUS_LABELS: Record<string, string> = {
   running: "Em andamento",
@@ -34,7 +36,7 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/app/ca
     ...(barberId ? [eq(openSlots.barberId, barberId)] : []),
   ];
 
-  const [rows, [summary], [{ total }]] = await Promise.all([
+  const [rows, [summary], [{ total }], [{ stuckCount }]] = await Promise.all([
     db
       .select({
         campaign: campaigns,
@@ -67,6 +69,11 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/app/ca
       .from(campaigns)
       .innerJoin(openSlots, eq(openSlots.id, campaigns.openSlotId))
       .where(and(...filters)),
+    db
+      .select({ stuckCount: sql<number>`count(*)::int` })
+      .from(campaigns)
+      .innerJoin(openSlots, eq(openSlots.id, campaigns.openSlotId))
+      .where(and(eq(campaigns.organizationId, org.id), eq(campaigns.status, "exhausted"), eq(openSlots.status, "open"))),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -82,7 +89,32 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/app/ca
 
   return (
     <>
-      <PageHeader title="Campanhas" description="Cada vaga aberta vira uma campanha em ondas pelo WhatsApp." />
+      <PageHeader
+        title="Campanhas"
+        description="Cada vaga aberta vira uma campanha em ondas pelo WhatsApp."
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            {stuckCount > 0 && (
+              <form action={closeAllStuckAction}>
+                <SubmitButton
+                  size="sm"
+                  variant="ghost"
+                  confirm={`Encerrar ${stuckCount} ${stuckCount === 1 ? "campanha emperrada" : "campanhas emperradas"}? As vagas ficam fechadas e param de avisar.`}
+                  pendingText="Encerrando…"
+                >
+                  Encerrar {stuckCount} emperrada{stuckCount === 1 ? "" : "s"}
+                </SubmitButton>
+              </form>
+            )}
+            <Link
+              href={`/app/campaigns/export${qs({})}`}
+              className="text-sm font-medium text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline"
+            >
+              Exportar CSV
+            </Link>
+          </div>
+        }
+      />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         <StatCard label="Campanhas (total)" value={summary.total} />
