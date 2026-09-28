@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { db } from "@/db";
 import { barbers, users } from "@/db/schema";
 import { formatPhone } from "@/lib/format";
+import { calendarFeedUrl } from "@/lib/urls";
 import { requireOwner } from "@/modules/auth/session";
 import { addBarberAction, inviteBarberAction, toggleBarberAction, updateBarberAction } from "./actions";
 
@@ -147,6 +148,15 @@ export default async function BarbersPage({ searchParams }: PageProps<"/app/barb
                           </form>
                         </div>
                       )}
+
+                      <div className="border-t border-slate-200 pt-3">
+                        <p className="text-xs font-medium text-slate-700">Assinar agenda no Google/Apple Calendar</p>
+                        <p className="mt-1 text-xs text-slate-500">Link só de leitura — cole em &quot;Adicionar calendário por URL&quot;.</p>
+                        <div className="mt-2 flex items-center gap-2">
+                          <code className="min-w-0 flex-1 truncate rounded bg-white px-2 py-1 font-mono text-xs">{calendarFeedUrl(b.calendarToken)}</code>
+                          <CopyButton value={calendarFeedUrl(b.calendarToken)} />
+                        </div>
+                      </div>
                     </div>
               </ExpandableRow>
             ))}

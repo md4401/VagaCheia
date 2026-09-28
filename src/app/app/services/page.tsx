@@ -53,7 +53,14 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
                         {s.durationMin} min
                         {s.bufferMin > 0 && <span className="ml-1 text-xs text-slate-400">+{s.bufferMin}</span>}
                       </span>
-                      <span className="tabular w-24">{formatMoney(s.priceCents)}</span>
+                      <span className="tabular w-24">
+                        {formatMoney(s.priceCents)}
+                        {s.peakPriceCents !== null && (
+                          <span className="ml-1 text-xs text-slate-400">
+                            / {formatMoney(s.peakPriceCents)} pico
+                          </span>
+                        )}
+                      </span>
                       <span>{s.active ? <Badge tone="green">Ativo</Badge> : <Badge>Inativo</Badge>}</span>
                       <StopPropagation className="flex justify-end gap-1 text-right">
                         <form action={duplicateServiceAction}>
@@ -90,6 +97,17 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
                           <Field label="Preço (R$)">
                             <Input name="price" inputMode="decimal" defaultValue={(s.priceCents / 100).toFixed(2)} required className="w-28" />
                           </Field>
+                          <div className="w-full border-t border-slate-200 pt-3">
+                            <span className="text-xs font-medium text-slate-700">Horário de pico</span>
+                            <p className="mb-2 text-xs text-slate-500">Opcional — cobra um preço diferente dentro dessa faixa de horário.</p>
+                            <div className="flex flex-wrap items-end gap-3">
+                              <Field label="Das (h)"><Input name="peakStartHour" type="number" min={0} max={23} defaultValue={s.peakStartHour ?? ""} className="w-24" /></Field>
+                              <Field label="Até (h)"><Input name="peakEndHour" type="number" min={1} max={24} defaultValue={s.peakEndHour ?? ""} className="w-24" /></Field>
+                              <Field label="Preço no pico (R$)">
+                                <Input name="peakPrice" inputMode="decimal" defaultValue={s.peakPriceCents !== null ? (s.peakPriceCents / 100).toFixed(2) : ""} className="w-28" />
+                              </Field>
+                            </div>
+                          </div>
                           <SubmitButton pendingText="Salvando…" variant="secondary">Salvar</SubmitButton>
                         </form>
                       </div>

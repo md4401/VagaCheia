@@ -35,6 +35,8 @@ export const organizations = pgTable("organizations", {
   lastWeeklyReportAt: ts("last_weekly_report_at"),
   contactPhone: text("contact_phone"),
   address: text("address"),
+  lastDailySummaryAt: ts("last_daily_summary_at"),
+  lastChurnRiskEmailAt: ts("last_churn_risk_email_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -54,6 +56,9 @@ export const barbers = pgTable("barbers", {
   commissionPercent: smallint("commission_percent").notNull().default(0),
   monthlyGoalCents: integer("monthly_goal_cents"),
   photoUrl: text("photo_url"),
+  calendarToken: text("calendar_token")
+    .notNull()
+    .$defaultFn(() => randomBytes(18).toString("base64url")),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -67,6 +72,7 @@ export const users = pgTable("users", {
   barberId: uuid("barber_id"),
   photoUrl: text("photo_url"),
   weeklyEmailEnabled: boolean("weekly_email_enabled").notNull().default(true),
+  dailySummaryEnabled: boolean("daily_summary_enabled").notNull().default(false),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -88,6 +94,9 @@ export const services = pgTable("services", {
   category: text("category"),
   sortOrder: integer("sort_order").notNull().default(0),
   bufferMin: smallint("buffer_min").notNull().default(0),
+  peakStartHour: smallint("peak_start_hour"),
+  peakEndHour: smallint("peak_end_hour"),
+  peakPriceCents: integer("peak_price_cents"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -131,6 +140,18 @@ export const appointments = pgTable("appointments", {
   externalSource: text("external_source"),
   externalId: text("external_id"),
   createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const reviews = pgTable("reviews", {
+  id: id(),
+  organizationId: orgId(),
+  appointmentId: uuid("appointment_id").notNull(),
+  customerId: uuid("customer_id").notNull(),
+  barberId: uuid("barber_id").notNull(),
+  rating: smallint("rating"),
+  comment: text("comment"),
+  requestedAt: ts("requested_at").notNull().defaultNow(),
+  submittedAt: ts("submitted_at"),
 });
 
 export const openSlots = pgTable("open_slots", {

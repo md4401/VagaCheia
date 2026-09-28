@@ -10,7 +10,9 @@ import { emit } from "@/modules/events";
 import { sendMessage } from "@/modules/messaging";
 import { confirmationRequestMessage } from "@/modules/messaging/copy";
 import { MIN_LEAD_MIN } from "@/modules/ranking/waves";
+import { resolveServicePrice } from "@/modules/appointments/pricing";
 import { portalUrl } from "@/lib/urls";
+import { requestReview } from "@/modules/reviews/service";
 import { hasConflict } from "@/modules/slots";
 
 export class DomainError extends Error {}
@@ -32,6 +34,11 @@ async function assertBarber(db: Db, organizationId: string, barberId: string) {
   if (!barber) throw new DomainError("Barbeiro não encontrado");
 }
 
+async function getTimezone(db: Db, organizationId: string) {
+  const [org] = await db.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, organizationId));
+  return org?.timezone ?? "America/Sao_Paulo";
+}
+
 export async function createAppointment(
   db: Db,
   organizationId: string,
@@ -47,6 +54,7 @@ export async function createAppointment(
     if (!c) throw new DomainError("Cliente não encontrado");
   }
   const endsAt = addMinutes(input.startsAt, service.durationMin);
+  const priceCents = resolveServicePrice(service, input.startsAt, await getTimezone(db, organizationId));
   try {
     return await db.transaction(async (tx) => {
       // Marcar por fora um horário que estava em campanha fecha a vaga.
@@ -74,7 +82,7 @@ export async function createAppointment(
           customerId: input.customerId,
           startsAt: input.startsAt,
           endsAt,
-          priceCents: service.priceCents,
+          priceCents,
           bufferMin: service.bufferMin,
           status: input.status ?? "scheduled",
         })
@@ -147,6 +155,7 @@ export async function openManualSlot(
   if (await hasConflict(db, organizationId, input.barberId, input.startsAt, endsAt, service.bufferMin)) {
     throw new DomainError("Já existe atendimento ou vaga aberta nesse horário");
   }
+  const priceCents = resolveServicePrice(service, input.startsAt, await getTimezone(db, organizationId));
   const [slot] = await db
     .insert(openSlots)
     .values({
@@ -155,7 +164,7 @@ export async function openManualSlot(
       serviceId: service.id,
       startsAt: input.startsAt,
       endsAt,
-      priceCents: service.priceCents,
+      priceCents,
       origin: "manual",
     })
     .returning();
@@ -181,7 +190,10 @@ export async function setAppointmentOutcome(
       ),
     )
     .returning();
-  if (appt) await emit(db, organizationId, outcome === "completed" ? "appointment.completed" : "appointment.no_show", { appointmentId });
+  if (appt) {
+    await emit(db, organizationId, outcome === "completed" ? "appointment.completed" : "appointment.no_show", { appointmentId });
+    if (outcome === "completed" && appt.customerId) await requestReview(db, organizationId, appt.id);
+  }
   return appt ?? null;
 }
 

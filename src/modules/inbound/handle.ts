@@ -7,6 +7,7 @@ import { cancelAppointment, confirmAppointment } from "@/modules/appointments/se
 import { claimOffer, declineOffer, getOfferByToken, markOfferClicked } from "@/modules/bookings/claim";
 import { emit } from "@/modules/events";
 import { recordInbound, sendMessage } from "@/modules/messaging";
+import { submitReviewFromText } from "@/modules/reviews/service";
 import {
   OPT_IN_WORDS,
   OPT_OUT_WORDS,
@@ -44,6 +45,7 @@ export type InboundOutcome =
   | "unknown_customer"
   | "barber_slot_opened"
   | "barber_invalid"
+  | "review_submitted"
   | "ignored";
 
 export async function handleInbound(db: Db, input: InboundInput): Promise<InboundOutcome> {
@@ -141,6 +143,10 @@ export async function handleInbound(db: Db, input: InboundInput): Promise<Inboun
     await emit(db, org.id, "customer.opted_in", { customerId: customer.id });
     await reply("reply", optInAckMessage(customer.phone));
     return "opted_in";
+  }
+  if (input.text) {
+    const review = await submitReviewFromText(db, org.id, customer.id, input.text, now);
+    if (review) return "review_submitted";
   }
   // Texto livre: fica registrado para a barbearia responder manualmente.
   return "ignored";

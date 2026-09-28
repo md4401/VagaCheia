@@ -62,6 +62,49 @@ ${button(`${appUrl()}/app`, "Ver o dashboard")}`,
   };
 }
 
+export type DailySummary = {
+  shopName: string;
+  appointmentsToday: number;
+  revenueTodayCents: number;
+  recoveredTodayCents: number;
+  recoveredTodayCount: number;
+  occupancy: number | null;
+};
+
+export function dailySummaryEmail(to: string[], r: DailySummary): Email {
+  return {
+    to,
+    subject: `Fechamento do dia — ${r.shopName}`,
+    html: layout(
+      `${r.appointmentsToday} ${r.appointmentsToday === 1 ? "atendimento" : "atendimentos"} hoje`,
+      `<table width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 0;font-size:14px">
+<tr><td style="padding:8px 0;color:#64748b">Faturamento do dia</td><td align="right"><b>${formatMoney(r.revenueTodayCents)}</b></td></tr>
+<tr><td style="padding:8px 0;color:#64748b">Recuperado hoje</td><td align="right"><b>${formatMoney(r.recoveredTodayCents)} (${r.recoveredTodayCount})</b></td></tr>
+<tr><td style="padding:8px 0;color:#64748b">Agenda ocupada</td><td align="right"><b>${r.occupancy === null ? "—" : percent(r.occupancy)}</b></td></tr>
+</table>
+${button(`${appUrl()}/app`, "Ver o dashboard")}`,
+    ),
+  };
+}
+
+export function churnRiskEmail(to: string[], r: { shopName: string; reason: "inactive" | "no_campaigns" }): Email {
+  return {
+    to,
+    subject: `Precisando de ajuda com o VagaCheia, ${r.shopName}?`,
+    html: layout(
+      "Faz um tempo que a gente não te vê",
+      `<p style="line-height:1.6">
+${
+  r.reason === "inactive"
+    ? "Notamos que ninguém acessou o painel do VagaCheia nas últimas duas semanas."
+    : "Notamos que nenhuma vaga foi recuperada este mês."
+}
+Se algo não está funcionando como esperado, ou se falta alguma configuração, responda este e-mail — a gente ajuda a destravar.</p>
+${button(`${appUrl()}/app`, "Abrir o painel")}`,
+    ),
+  };
+}
+
 export function passwordResetEmail(to: string, token: string): Email {
   return {
     to,

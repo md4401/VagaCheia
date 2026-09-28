@@ -47,7 +47,8 @@ export async function getDashboard(db: Db, org: Organization, now = new Date()) 
 
   const [booked] = await rows(
     db,
-    sql`SELECT coalesce(sum(extract(epoch FROM (ends_at - starts_at)) / 60), 0) AS minutes, count(*) AS count
+    sql`SELECT coalesce(sum(extract(epoch FROM (ends_at - starts_at)) / 60), 0) AS minutes, count(*) AS count,
+               coalesce(sum(price_cents), 0) AS revenue_cents
         FROM appointments
         WHERE organization_id = ${org.id}
           AND status IN ('scheduled', 'confirmed', 'completed')
@@ -166,6 +167,7 @@ export async function getDashboard(db: Db, org: Organization, now = new Date()) 
     prevRecoveredMonthCents: series.length >= 2 ? series[series.length - 2].cents : 0,
     occupancy: capacityMin > 0 ? Math.min(1, num(booked.minutes) / capacityMin) : null,
     appointmentsToday: num(booked.count),
+    revenueTodayCents: num(booked.revenue_cents),
     recoveredToday,
     recoveredMonth,
     recoveryRate: filled + expired > 0 ? filled / (filled + expired) : null,

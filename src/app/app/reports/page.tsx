@@ -26,7 +26,9 @@ export default async function ReportsPage() {
       SELECT b.name, b.commission_percent, b.monthly_goal_cents,
              count(*) FILTER (WHERE s.status = 'filled')::int AS filled,
              count(*) FILTER (WHERE s.status = 'expired')::int AS lost,
-             coalesce(sum(s.price_cents) FILTER (WHERE s.status = 'filled'), 0)::int AS cents
+             coalesce(sum(s.price_cents) FILTER (WHERE s.status = 'filled'), 0)::int AS cents,
+             (SELECT round(avg(rv.rating), 1) FROM reviews rv WHERE rv.barber_id = b.id AND rv.submitted_at IS NOT NULL AND rv.requested_at BETWEEN ${range}) AS avg_rating,
+             (SELECT count(*) FROM reviews rv WHERE rv.barber_id = b.id AND rv.submitted_at IS NOT NULL AND rv.requested_at BETWEEN ${range})::int AS review_count
       FROM open_slots s JOIN barbers b ON b.id = s.barber_id
       WHERE s.organization_id = ${org.id} AND s.created_at BETWEEN ${range}
       GROUP BY b.id, b.name, b.commission_percent, b.monthly_goal_cents ORDER BY cents DESC`) as unknown as Promise<Row[]>,
@@ -109,12 +111,13 @@ export default async function ReportsPage() {
           <CardHeader title="Por barbeiro" subtitle="Comissão e meta sobre a receita recuperada" />
           {byBarber.length === 0 ? <Empty>Sem vagas neste mês.</Empty> : (
             <Table>
-              <thead><tr><Th>Barbeiro</Th><Th>Preenchidas</Th><Th>Recuperado</Th></tr></thead>
+              <thead><tr><Th>Barbeiro</Th><Th>Preenchidas</Th><Th>Recuperado</Th><Th>Avaliação</Th></tr></thead>
               <tbody>
                 {byBarber.map((r) => {
                   const cents = Number(r.cents);
                   const commissionPercent = Number(r.commission_percent ?? 0);
                   const goalCents = r.monthly_goal_cents === null ? null : Number(r.monthly_goal_cents);
+                  const reviewCount = Number(r.review_count ?? 0);
                   return (
                     <tr key={String(r.name)}>
                       <Td className="font-medium">{r.name}</Td>
@@ -132,6 +135,9 @@ export default async function ReportsPage() {
                         {goalCents !== null && goalCents > 0 && (
                           <span className="text-xs text-slate-400">meta {formatMoney(goalCents)}</span>
                         )}
+                      </Td>
+                      <Td className="tabular text-xs">
+                        {reviewCount > 0 ? `${r.avg_rating} ★ (${reviewCount})` : "—"}
                       </Td>
                     </tr>
                   );

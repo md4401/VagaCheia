@@ -38,9 +38,31 @@ export async function updateServiceAction(form: FormData) {
   if (!name || !(durationMin > 0) || !(priceCents >= 0)) {
     redirect("/app/services?error=Preencha nome, duração (>0) e preço (>=0) válidos");
   }
+  const peakStartRaw = str(form, "peakStartHour");
+  const peakEndRaw = str(form, "peakEndHour");
+  const peakPriceRaw = str(form, "peakPrice");
+  const peakFieldsFilled = [peakStartRaw, peakEndRaw, peakPriceRaw].filter((v) => v !== "").length;
+  let peakStartHour: number | null = null;
+  let peakEndHour: number | null = null;
+  let peakPriceCents: number | null = null;
+  if (peakFieldsFilled > 0) {
+    if (peakFieldsFilled < 3) {
+      redirect("/app/services?error=Preencha as três faixas de horário de pico, ou deixe todas em branco");
+    }
+    peakStartHour = Number(peakStartRaw);
+    peakEndHour = Number(peakEndRaw);
+    peakPriceCents = Math.round(Number(peakPriceRaw.replace(",", ".")) * 100);
+    if (
+      !(peakStartHour >= 0 && peakStartHour <= 23) ||
+      !(peakEndHour >= 1 && peakEndHour <= 24) ||
+      !(peakPriceCents >= 0)
+    ) {
+      redirect("/app/services?error=Horário de pico inválido");
+    }
+  }
   await db
     .update(services)
-    .set({ name, durationMin, priceCents, category: category || null, bufferMin })
+    .set({ name, durationMin, priceCents, category: category || null, bufferMin, peakStartHour, peakEndHour, peakPriceCents })
     .where(and(eq(services.id, id), eq(services.organizationId, org.id)));
   revalidatePath("/app/services");
 }
@@ -59,6 +81,9 @@ export async function duplicateServiceAction(form: FormData) {
       priceCents: original.priceCents,
       category: original.category,
       bufferMin: original.bufferMin,
+      peakStartHour: original.peakStartHour,
+      peakEndHour: original.peakEndHour,
+      peakPriceCents: original.peakPriceCents,
       sortOrder: original.sortOrder,
     });
   }

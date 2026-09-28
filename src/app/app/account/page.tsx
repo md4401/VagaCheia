@@ -41,6 +41,12 @@ export default async function AccountPage({ searchParams }: PageProps<"/app/acco
               <input type="checkbox" name="weeklyEmailEnabled" defaultChecked={user.weeklyEmailEnabled} className="mt-0.5" />
               Receber o resumo semanal por e-mail
             </label>
+            {user.role === "owner" && (
+              <label className="flex items-start gap-2 text-sm text-slate-600">
+                <input type="checkbox" name="dailySummaryEnabled" defaultChecked={user.dailySummaryEnabled} className="mt-0.5" />
+                Receber o fechamento do dia por e-mail (depois do horário de fechamento)
+              </label>
+            )}
             <SubmitButton size="sm" variant="secondary" pendingText="Salvando…">Salvar</SubmitButton>
           </form>
         </Card>

@@ -13,7 +13,11 @@ export async function updateProfileAction(form: FormData) {
   const photoUrl = str(form, "photoUrl");
   await db
     .update(users)
-    .set({ photoUrl: photoUrl || null, weeklyEmailEnabled: str(form, "weeklyEmailEnabled") === "on" })
+    .set({
+      photoUrl: photoUrl || null,
+      weeklyEmailEnabled: str(form, "weeklyEmailEnabled") === "on",
+      dailySummaryEnabled: str(form, "dailySummaryEnabled") === "on",
+    })
     .where(eq(users.id, user.id));
   redirect("/app/account?profileSaved=1");
 }

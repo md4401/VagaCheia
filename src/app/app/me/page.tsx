@@ -5,12 +5,14 @@ import { CheckCircle2, ChevronLeft, ChevronRight, Megaphone, Sparkles } from "lu
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppointmentStatus, CampaignStatus } from "@/components/status";
+import { CopyButton } from "@/components/copy-button";
 import { SubmitLink } from "@/components/submit-button";
 import { Alert, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Select, cn } from "@/components/ui";
 import { db } from "@/db";
 import { appointments, barbers, campaigns, customers, openSlots, services } from "@/db/schema";
 import { firstName, formatMoney } from "@/lib/format";
 import { DAY_MS, dateKey, dayRange, formatDayLabel, formatLongDate, formatTime, monthRange, parseDateKey, zonedParts, zonedTime } from "@/lib/time";
+import { calendarFeedUrl } from "@/lib/urls";
 import { requireUser } from "@/modules/auth/session";
 import { barberOpenSlotAction, barberOutcomeAction } from "./actions";
 
@@ -246,6 +248,17 @@ export default async function BarberHomePage({ searchParams }: PageProps<"/app/m
               </Field>
               <div className="col-span-2"><Button variant="success" className="w-full"><Megaphone className="size-4" /> Buscar cliente</Button></div>
             </form>
+          </Card>
+
+          <Card>
+            <CardHeader title="Assinar sua agenda" subtitle="Google/Apple Calendar — link só de leitura" />
+            <div className="p-5">
+              <p className="text-xs text-slate-500">Cole esse link em &quot;Adicionar calendário por URL&quot; no seu app de calendário pessoal.</p>
+              <div className="mt-2 flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded bg-slate-50 px-2 py-1 font-mono text-xs">{calendarFeedUrl(barber.calendarToken)}</code>
+                <CopyButton value={calendarFeedUrl(barber.calendarToken)} />
+              </div>
+            </div>
           </Card>
         </div>
       </div>
