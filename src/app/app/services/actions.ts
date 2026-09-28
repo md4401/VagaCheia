@@ -14,6 +14,7 @@ export async function addServiceAction(form: FormData) {
   const durationMin = Number(str(form, "duration"));
   const priceCents = Math.round(Number(str(form, "price").replace(",", ".")) * 100);
   const category = str(form, "category");
+  const bufferMin = Math.max(0, Number(str(form, "bufferMin")) || 0);
   if (name && durationMin > 0 && priceCents >= 0) {
     const [top] = await db
       .select({ maxOrder: services.sortOrder })
@@ -21,7 +22,7 @@ export async function addServiceAction(form: FormData) {
       .where(eq(services.organizationId, org.id))
       .orderBy(desc(services.sortOrder))
       .limit(1);
-    await db.insert(services).values({ organizationId: org.id, name, durationMin, priceCents, category: category || null, sortOrder: (top?.maxOrder ?? 0) + 1 });
+    await db.insert(services).values({ organizationId: org.id, name, durationMin, priceCents, category: category || null, bufferMin, sortOrder: (top?.maxOrder ?? 0) + 1 });
   }
   revalidatePath("/app/services");
 }
@@ -33,12 +34,13 @@ export async function updateServiceAction(form: FormData) {
   const durationMin = Number(str(form, "duration"));
   const priceCents = Math.round(Number(str(form, "price").replace(",", ".")) * 100);
   const category = str(form, "category");
+  const bufferMin = Math.max(0, Number(str(form, "bufferMin")) || 0);
   if (!name || !(durationMin > 0) || !(priceCents >= 0)) {
     redirect("/app/services?error=Preencha nome, duração (>0) e preço (>=0) válidos");
   }
   await db
     .update(services)
-    .set({ name, durationMin, priceCents, category: category || null })
+    .set({ name, durationMin, priceCents, category: category || null, bufferMin })
     .where(and(eq(services.id, id), eq(services.organizationId, org.id)));
   revalidatePath("/app/services");
 }
@@ -56,6 +58,7 @@ export async function duplicateServiceAction(form: FormData) {
       durationMin: original.durationMin,
       priceCents: original.priceCents,
       category: original.category,
+      bufferMin: original.bufferMin,
       sortOrder: original.sortOrder,
     });
   }

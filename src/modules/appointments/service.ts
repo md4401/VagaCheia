@@ -75,6 +75,7 @@ export async function createAppointment(
           startsAt: input.startsAt,
           endsAt,
           priceCents: service.priceCents,
+          bufferMin: service.bufferMin,
           status: input.status ?? "scheduled",
         })
         .returning();
@@ -143,7 +144,7 @@ export async function openManualSlot(
   if ((input.startsAt.getTime() - now.getTime()) / 60_000 < MIN_LEAD_MIN) {
     throw new DomainError(`A vaga precisa começar daqui a pelo menos ${MIN_LEAD_MIN} minutos`);
   }
-  if (await hasConflict(db, organizationId, input.barberId, input.startsAt, endsAt)) {
+  if (await hasConflict(db, organizationId, input.barberId, input.startsAt, endsAt, service.bufferMin)) {
     throw new DomainError("Já existe atendimento ou vaga aberta nesse horário");
   }
   const [slot] = await db
@@ -270,7 +271,7 @@ export async function rescheduleAppointment(
   now = new Date(),
 ) {
   if (input.barberId) await assertBarber(db, organizationId, input.barberId);
-  let freed: { barberId: string; serviceId: string; startsAt: Date; endsAt: Date; priceCents: number; id: string } | null = null;
+  let freed: { barberId: string; serviceId: string; startsAt: Date; endsAt: Date; priceCents: number; bufferMin: number; id: string } | null = null;
   try {
     freed = await db.transaction(async (tx) => {
       const [appt] = await tx
@@ -299,7 +300,7 @@ export async function rescheduleAppointment(
   }
   // Horário antigo liberado: tenta recuperar (se não colidir com o novo).
   if (freed && (freed.startsAt.getTime() - now.getTime()) / 60_000 >= MIN_LEAD_MIN) {
-    const conflict = await hasConflict(db, organizationId, freed.barberId, freed.startsAt, freed.endsAt);
+    const conflict = await hasConflict(db, organizationId, freed.barberId, freed.startsAt, freed.endsAt, freed.bufferMin);
     if (!conflict) {
       const [slot] = await db
         .insert(openSlots)

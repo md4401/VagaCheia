@@ -47,7 +47,10 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
                           <span className="font-medium text-slate-900">{s.name}</span>
                           {s.category && <span className="ml-1.5 text-xs text-slate-400">· {s.category}</span>}
                         </span>
-                        <span className="tabular w-20">{s.durationMin} min</span>
+                        <span className="tabular w-20">
+                          {s.durationMin} min
+                          {s.bufferMin > 0 && <span className="ml-1 text-xs text-slate-400">+{s.bufferMin}</span>}
+                        </span>
                         <span className="tabular w-24">{formatMoney(s.priceCents)}</span>
                         <span>{s.active ? <Badge tone="green">Ativo</Badge> : <Badge>Inativo</Badge>}</span>
                         <StopPropagation className="flex justify-end gap-1 text-right">
@@ -77,6 +80,9 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
                           <Field label="Duração (min)">
                             <Input name="duration" type="number" min={5} step={5} defaultValue={s.durationMin} required className="w-28" />
                           </Field>
+                          <Field label="Buffer de limpeza (min)" hint="Tempo bloqueado depois do atendimento">
+                            <Input name="bufferMin" type="number" min={0} step={5} defaultValue={s.bufferMin} className="w-28" />
+                          </Field>
                           <Field label="Preço (R$)">
                             <Input name="price" inputMode="decimal" defaultValue={(s.priceCents / 100).toFixed(2)} required className="w-28" />
                           </Field>
@@ -96,6 +102,9 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
             <Field label="Nome"><Input name="name" required /></Field>
             <Field label="Categoria" hint="Opcional"><Input name="category" placeholder="Ex.: Cabelo" /></Field>
             <Field label="Duração (min)"><Input name="duration" type="number" min={5} step={5} defaultValue={40} required /></Field>
+            <Field label="Buffer de limpeza (min)" hint="Opcional — tempo bloqueado depois do atendimento">
+              <Input name="bufferMin" type="number" min={0} step={5} defaultValue={0} />
+            </Field>
             <Field label="Preço (R$)"><Input name="price" inputMode="decimal" defaultValue="60" required /></Field>
             <SubmitButton pendingText="Adicionando…">Adicionar</SubmitButton>
           </form>

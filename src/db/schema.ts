@@ -85,6 +85,7 @@ export const services = pgTable("services", {
   externalId: text("external_id"),
   category: text("category"),
   sortOrder: integer("sort_order").notNull().default(0),
+  bufferMin: smallint("buffer_min").notNull().default(0),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -118,6 +119,7 @@ export const appointments = pgTable("appointments", {
   endsAt: ts("ends_at").notNull(),
   status: text("status").$type<AppointmentStatus>().notNull().default("scheduled"),
   priceCents: integer("price_cents").notNull(),
+  bufferMin: smallint("buffer_min").notNull().default(0),
   source: text("source").$type<"manual" | "recovery" | "waitlist">().notNull().default("manual"),
   campaignId: uuid("campaign_id"),
   recoveryKind: text("recovery_kind").$type<RecoveryKind>(),

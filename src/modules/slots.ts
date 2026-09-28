@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
 import { appointments, barbers, openSlots, organizations, services } from "@/db/schema";
 
@@ -16,8 +16,22 @@ export async function getSlotContext(db: DbOrTx, slotId: string) {
 
 export type SlotContext = NonNullable<Awaited<ReturnType<typeof getSlotContext>>>;
 
-/** Há atendimento ativo ou vaga aberta sobrepondo esse intervalo? */
-export async function hasConflict(db: DbOrTx, organizationId: string, barberId: string, startsAt: Date, endsAt: Date) {
+/**
+ * Há atendimento ativo ou vaga aberta sobrepondo esse intervalo?
+ * `bufferMin` é o buffer de limpeza do serviço sendo agendado: o intervalo
+ * ocupado por ele passa a incluir esse tempo depois do fim (mesma lógica da
+ * exclusion constraint `appointments_no_overlap`). O buffer de atendimentos
+ * já existentes também é respeitado (coluna `appointments.buffer_min`).
+ */
+export async function hasConflict(
+  db: DbOrTx,
+  organizationId: string,
+  barberId: string,
+  startsAt: Date,
+  endsAt: Date,
+  bufferMin = 0,
+) {
+  const paddedEndsAt = new Date(endsAt.getTime() + bufferMin * 60_000);
   const [appt] = await db
     .select({ id: appointments.id })
     .from(appointments)
@@ -26,8 +40,8 @@ export async function hasConflict(db: DbOrTx, organizationId: string, barberId: 
         eq(appointments.organizationId, organizationId),
         eq(appointments.barberId, barberId),
         inArray(appointments.status, ["scheduled", "confirmed", "completed"]),
-        lt(appointments.startsAt, endsAt),
-        gt(appointments.endsAt, startsAt),
+        lt(appointments.startsAt, paddedEndsAt),
+        sql`${appointments.endsAt} + (${appointments.bufferMin} * interval '1 minute') > ${startsAt.toISOString()}::timestamptz`,
       ),
     )
     .limit(1);
