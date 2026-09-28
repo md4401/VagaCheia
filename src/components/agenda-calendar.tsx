@@ -13,7 +13,7 @@ import { formatTime } from "@/lib/time";
 export type BarberInfo = { id: string; name: string; color: string; textColor: "white" | "dark" };
 
 export type CalItem =
-  | { kind: "gap"; barberId: string; startMs: number; endMs: number }
+  | { kind: "gap"; barberId: string; startMs: number; endMs: number; waiting: string[] }
   | {
       kind: "slot";
       id: string;
@@ -169,12 +169,20 @@ export function AgendaCalendar({
                           <input type="hidden" name="serviceId" value={defaultServiceId ?? ""} />
                           <button
                             type="submit"
-                            title={`Oferecer ${formatTime(new Date(it.startMs), tz)} aos clientes`}
-                            className="group flex size-full items-center justify-center overflow-hidden rounded border border-dashed border-slate-300 text-[11px] text-slate-400 transition-colors hover:border-accent/40 hover:bg-accent-soft hover:text-accent"
+                            title={
+                              it.waiting.length
+                                ? `Na lista de espera: ${it.waiting.join(", ")} — oferecer ${formatTime(new Date(it.startMs), tz)}?`
+                                : `Oferecer ${formatTime(new Date(it.startMs), tz)} aos clientes`
+                            }
+                            className={cn(
+                              "group flex size-full items-center justify-center overflow-hidden rounded border border-dashed text-[11px] transition-colors hover:border-accent/40 hover:bg-accent-soft hover:text-accent",
+                              it.waiting.length ? "border-violet-300 bg-violet-50 text-violet-600" : "border-slate-300 text-slate-400",
+                            )}
                           >
                             {!short && (
                               <span>
                                 {formatTime(new Date(it.startMs), tz)} · livre
+                                {it.waiting.length > 0 && ` · 🔔 ${it.waiting.length}`}
                                 <Megaphone className="ml-1 inline size-3 opacity-0 group-hover:opacity-100" />
                               </span>
                             )}

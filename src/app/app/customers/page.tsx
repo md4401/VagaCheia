@@ -21,12 +21,27 @@ type Row = {
   accepted: number;
 };
 
+const SORTS: Record<string, ReturnType<typeof sql>> = {
+  name: sql`c.name ASC`,
+  visits: sql`visits DESC NULLS LAST`,
+  last_visit: sql`last_visit DESC NULLS LAST`,
+  median_gap: sql`median_gap ASC NULLS LAST`,
+};
+
+const FILTERS = [
+  { key: "", label: "Todos" },
+  { key: "sumidos", label: "Sumidos" },
+  { key: "sem-optin", label: "Sem opt-in" },
+] as const;
+
 export default async function CustomersPage({ searchParams }: PageProps<"/app/customers">) {
   const { org } = await requireOwner();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const like = `%${q}%`;
-  const rows = (await db.execute(sql`
+  const filter = typeof sp.filter === "string" ? sp.filter : "";
+  const sort = typeof sp.sort === "string" && sp.sort in SORTS ? sp.sort : "name";
+  const allRows = (await db.execute(sql`
     WITH visits AS (
       SELECT customer_id, starts_at,
              extract(epoch FROM starts_at - lag(starts_at) OVER (PARTITION BY customer_id ORDER BY starts_at)) / 86400 AS gap
@@ -42,13 +57,38 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
     FROM customers c
     WHERE c.organization_id = ${org.id} AND c.deleted_at IS NULL
       AND (${q} = '' OR c.name ILIKE ${like} OR c.phone LIKE ${like})
-    ORDER BY c.name
+      AND (${filter} <> 'sem-optin' OR NOT c.opted_in)
+    ORDER BY ${SORTS[sort]}
     LIMIT 200`)) as unknown as Row[];
 
   const now = new Date().getTime();
+  // "Sumidos" depende do padrão de visitas do cliente (calculado em JS); aplicado após o limite de 200.
+  const rows =
+    filter === "sumidos"
+      ? allRows.filter((c) => {
+          const daysSince = c.last_visit ? (now - new Date(c.last_visit).getTime()) / 86_400_000 : null;
+          return c.visits > 0 && classifyRecovery({ visits: c.visits, avgIntervalDays: c.median_gap, daysSinceLast: daysSince }) === "reactivation";
+        })
+      : allRows;
+
   const [{ total, optedIn }] = (await db.execute(sql`
     SELECT count(*)::int AS total, count(*) FILTER (WHERE opted_in)::int AS "optedIn"
     FROM customers WHERE organization_id = ${org.id} AND deleted_at IS NULL`)) as unknown as { total: number; optedIn: number }[];
+
+  const qs = (overrides: Record<string, string>) => {
+    const params = new URLSearchParams({ ...(q && { q }), ...(filter && { filter }), ...(sort !== "name" && { sort }) });
+    for (const [k, v] of Object.entries(overrides)) {
+      if (v) params.set(k, v);
+      else params.delete(k);
+    }
+    const str = params.toString();
+    return str ? `?${str}` : "";
+  };
+  const sortLink = (key: string, label: string) => (
+    <Link href={`/app/customers${qs({ sort: key })}`} className={sort === key ? "font-semibold text-slate-900" : "hover:text-slate-700"}>
+      {label}
+    </Link>
+  );
 
   return (
     <>
@@ -91,13 +131,24 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
               </form>
             }
           />
+          <div className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
+            {FILTERS.map((f) => (
+              <Link
+                key={f.key}
+                href={`/app/customers${qs({ filter: f.key })}`}
+                className={`rounded-full px-3 py-1 text-xs font-medium ${filter === f.key ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+              >
+                {f.label}
+              </Link>
+            ))}
+          </div>
           <Table>
             <thead>
               <tr>
-                <Th>Cliente</Th>
-                <Th>Visitas</Th>
-                <Th>Última visita</Th>
-                <Th>Ciclo</Th>
+                <Th>{sortLink("name", "Cliente")}</Th>
+                <Th>{sortLink("visits", "Visitas")}</Th>
+                <Th>{sortLink("last_visit", "Última visita")}</Th>
+                <Th>{sortLink("median_gap", "Ciclo")}</Th>
                 <Th>Ofertas</Th>
                 <Th>Avisos</Th>
               </tr>

@@ -9,6 +9,7 @@ import { str } from "@/lib/actions";
 import { cookies } from "next/headers";
 import { requireOwner } from "@/modules/auth/session";
 import { createApiKey, revokeApiKey } from "@/modules/integrations/api-keys";
+import { testWhatsAppConnection } from "@/modules/messaging/whatsapp-provider";
 
 const hour = z.coerce.number().int().min(0).max(24);
 const schema = z
@@ -51,6 +52,20 @@ export async function saveSettingsAction(form: FormData) {
     redirect("/app/settings?error=Esse número de WhatsApp já está ligado a outra barbearia");
   }
   redirect("/app/settings?saved=1");
+}
+
+export async function testWhatsAppAction(form: FormData) {
+  const { org } = await requireOwner();
+  const phoneNumberId = str(form, "whatsappPhoneNumberId") || org.whatsappPhoneNumberId;
+  if (!phoneNumberId) redirect("/app/settings?wa_error=Informe o Phone number ID e salve antes de testar");
+  let ok: string;
+  try {
+    const result = await testWhatsAppConnection(phoneNumberId);
+    ok = `${result.verifiedName} · ${result.displayPhoneNumber}`;
+  } catch (err) {
+    redirect(`/app/settings?wa_error=${encodeURIComponent(err instanceof Error ? err.message : "Falha ao conectar")}`);
+  }
+  redirect(`/app/settings?wa_ok=${encodeURIComponent(ok)}`);
 }
 
 export async function createApiKeyAction(form: FormData) {

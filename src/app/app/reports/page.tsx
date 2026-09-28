@@ -46,7 +46,15 @@ export default async function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Relatórios" description="Mês atual. O grupo de controle é medido desde que foi ligado." />
+      <PageHeader
+        title="Relatórios"
+        description="Mês atual. O grupo de controle é medido desde que foi ligado."
+        action={
+          <Link href="/app/reports/export" className="text-sm font-medium text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline">
+            Exportar CSV
+          </Link>
+        }
+      />
 
       <Card className="mb-6">
         <CardHeader

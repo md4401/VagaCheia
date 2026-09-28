@@ -6,7 +6,8 @@ import { db } from "@/db";
 import { firstName, formatMoney } from "@/lib/format";
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { getPortal } from "@/modules/portal/service";
-import { portalCancelAction, portalConsentAction } from "./actions";
+import { portalCancelAction, portalConsentAction, portalRescheduleAction } from "./actions";
+import { dateKey } from "@/lib/time";
 
 export const metadata = { title: "Meus horários", robots: { index: false } };
 
@@ -38,7 +39,9 @@ export default async function PortalPage({ params, searchParams }: PageProps<"/c
 
         <div className="mb-4 space-y-2">
           {sp.cancelled && <Alert tone="green">Horário cancelado. Obrigado por avisar!</Alert>}
-          {sp.error && <Alert>Não foi possível cancelar esse horário. Fale com a barbearia.</Alert>}
+          {sp.rescheduled && <Alert tone="green">Horário remarcado!</Alert>}
+          {typeof sp.error === "string" && sp.error !== "1" && <Alert>{sp.error}</Alert>}
+          {sp.error === "1" && <Alert>Não foi possível concluir. Fale com a barbearia.</Alert>}
           {sp.consent && <Alert tone="green">Preferência de avisos atualizada.</Alert>}
         </div>
 
@@ -79,17 +82,29 @@ export default async function PortalPage({ params, searchParams }: PageProps<"/c
                     <Badge tone={tone}>{label}</Badge>
                   </div>
                   {tab === "proximos" && (
-                    <form action={portalCancelAction} className="mt-3 border-t border-slate-100 pt-3">
-                      <input type="hidden" name="token" value={token} />
-                      <input type="hidden" name="id" value={appt.id} />
-                      <SubmitLink
-                        className="text-sm font-medium text-red-600"
-                        confirm="Cancelar este horário? A vaga será oferecida para outro cliente."
-                        pendingText="Cancelando…"
-                      >
-                        Não vou conseguir ir — cancelar
-                      </SubmitLink>
-                    </form>
+                    <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                      <details>
+                        <summary className="cursor-pointer text-sm font-medium text-slate-700">Remarcar</summary>
+                        <form action={portalRescheduleAction} className="mt-2 grid grid-cols-2 gap-2">
+                          <input type="hidden" name="token" value={token} />
+                          <input type="hidden" name="id" value={appt.id} />
+                          <input type="date" name="date" required defaultValue={dateKey(appt.startsAt, tz)} className="col-span-2 h-9 rounded-lg border border-slate-200 px-3 text-sm" />
+                          <input type="time" name="time" step={900} required defaultValue={formatTime(appt.startsAt, tz)} className="h-9 rounded-lg border border-slate-200 px-3 text-sm" />
+                          <SubmitButton size="sm" variant="secondary" pendingText="Remarcando…">Confirmar</SubmitButton>
+                        </form>
+                      </details>
+                      <form action={portalCancelAction}>
+                        <input type="hidden" name="token" value={token} />
+                        <input type="hidden" name="id" value={appt.id} />
+                        <SubmitLink
+                          className="text-sm font-medium text-red-600"
+                          confirm="Cancelar este horário? A vaga será oferecida para outro cliente."
+                          pendingText="Cancelando…"
+                        >
+                          Não vou conseguir ir — cancelar
+                        </SubmitLink>
+                      </form>
+                    </div>
                   )}
                 </li>
               );

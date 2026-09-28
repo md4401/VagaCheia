@@ -1,4 +1,4 @@
-import { ArrowUpRight, CalendarCheck, CheckCircle2, Circle, Clock, Megaphone, Sparkles, TrendingUp } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, CalendarCheck, CheckCircle2, Circle, Clock, Megaphone, Sparkles, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
 import { RecoveredChart } from "@/components/dashboard/recovered-chart";
@@ -48,7 +48,35 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" description={`${formatLongDate(now, tz)} · ${org.name}`} />
+      <PageHeader
+        title="Dashboard"
+        description={`${formatLongDate(now, tz)} · ${org.name}`}
+        action={
+          <Link
+            href="/app/agenda#abrir-vaga"
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white shadow-sm hover:bg-slate-800"
+          >
+            <Megaphone className="size-4" /> Abrir vaga agora
+          </Link>
+        }
+      />
+
+      {d.stuck.length > 0 && (
+        <Card className="mb-6 border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          <p className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="size-4 shrink-0" /> {d.stuck.length === 1 ? "1 vaga emperrada" : `${d.stuck.length} vagas emperradas`}
+          </p>
+          <p className="mt-1 text-amber-800">Todas as ondas já foram enviadas e ninguém aceitou. Feche a vaga ou reabra a campanha:</p>
+          <div className="mt-3 space-y-1.5">
+            {d.stuck.map((s) => (
+              <Link key={s.id} href={`/app/campaigns/${s.campaign_id}`} className="flex items-center gap-2 hover:underline">
+                <span className="tabular font-medium">{formatTime(new Date(s.starts_at), tz)}</span>
+                {s.service} · {s.barber}
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {showChecklist && (
         <Card className="mb-6 border-blue-200 bg-blue-50 p-5 text-sm text-blue-900">
@@ -93,6 +121,15 @@ export default async function DashboardPage() {
               <span className="font-medium text-green-700">{formatMoney(d.recoveredMonth.incrementalCents)} receita nova</span>
               {" · "}
               {d.recoveredMonth.count} horários
+              {d.prevRecoveredMonthCents > 0 && (
+                <>
+                  {" · "}
+                  <span className={d.recoveredMonth.cents >= d.prevRecoveredMonthCents ? "text-green-700" : "text-red-600"}>
+                    {d.recoveredMonth.cents >= d.prevRecoveredMonthCents ? "↑" : "↓"}
+                    {percent(Math.abs(d.recoveredMonth.cents - d.prevRecoveredMonthCents) / d.prevRecoveredMonthCents)} vs mês passado
+                  </span>
+                </>
+              )}
             </>
           }
           icon={<TrendingUp className="size-4" />}

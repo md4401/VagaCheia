@@ -1,40 +1,115 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { CampaignStatus } from "@/components/status";
-import { Card, Empty, PageHeader, Table, Td, Th } from "@/components/ui";
+import { Card, Empty, PageHeader, Select, StatCard, Table, Td, Th } from "@/components/ui";
 import { db } from "@/db";
 import { appointments, barbers, campaigns, openSlots, services } from "@/db/schema";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, percent } from "@/lib/format";
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 
-export default async function CampaignsPage() {
+const STATUS_LABELS: Record<string, string> = {
+  running: "Em andamento",
+  filled: "Preenchida",
+  exhausted: "Sem candidatos",
+  expired: "Expirada",
+  cancelled: "Cancelada",
+};
+
+const PAGE_SIZE = 25;
+
+export default async function CampaignsPage({ searchParams }: PageProps<"/app/campaigns">) {
   const { org } = await requireOwner();
   const now = new Date();
-  const rows = await db
-    .select({
-      campaign: campaigns,
-      slot: openSlots,
-      barber: barbers.name,
-      service: services.name,
-      recoveryKind: appointments.recoveryKind,
-      offers: sql<number>`(select count(*) from offers o where o.campaign_id = ${campaigns.id})::int`,
-    })
-    .from(campaigns)
-    .innerJoin(openSlots, eq(openSlots.id, campaigns.openSlotId))
-    .innerJoin(barbers, eq(barbers.id, openSlots.barberId))
-    .innerJoin(services, eq(services.id, openSlots.serviceId))
-    .leftJoin(appointments, eq(appointments.id, openSlots.filledAppointmentId))
-    .where(eq(campaigns.organizationId, org.id))
-    .orderBy(desc(campaigns.createdAt))
-    .limit(100);
+  const sp = await searchParams;
+  const status = typeof sp.status === "string" ? sp.status : "";
+  const barberId = typeof sp.barberId === "string" ? sp.barberId : "";
+  const page = Math.max(1, Number(sp.page) || 1);
+
+  const barberRows = await db.select().from(barbers).where(eq(barbers.organizationId, org.id)).orderBy(barbers.name);
+
+  const filters = [
+    eq(campaigns.organizationId, org.id),
+    ...(status ? [eq(campaigns.status, status as (typeof campaigns.$inferSelect)["status"])] : []),
+    ...(barberId ? [eq(openSlots.barberId, barberId)] : []),
+  ];
+
+  const [rows, [summary], [{ total }]] = await Promise.all([
+    db
+      .select({
+        campaign: campaigns,
+        slot: openSlots,
+        barber: barbers.name,
+        service: services.name,
+        recoveryKind: appointments.recoveryKind,
+        offers: sql<number>`(select count(*) from offers o where o.campaign_id = ${campaigns.id})::int`,
+      })
+      .from(campaigns)
+      .innerJoin(openSlots, eq(openSlots.id, campaigns.openSlotId))
+      .innerJoin(barbers, eq(barbers.id, openSlots.barberId))
+      .innerJoin(services, eq(services.id, openSlots.serviceId))
+      .leftJoin(appointments, eq(appointments.id, openSlots.filledAppointmentId))
+      .where(and(...filters))
+      .orderBy(desc(campaigns.createdAt))
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE),
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        filled: sql<number>`count(*) filter (where ${campaigns.status} = 'filled')::int`,
+        recoveredCents: sql<number>`coalesce(sum(${openSlots.priceCents}) filter (where ${campaigns.status} = 'filled'), 0)::int`,
+      })
+      .from(campaigns)
+      .innerJoin(openSlots, eq(openSlots.id, campaigns.openSlotId))
+      .where(and(eq(campaigns.organizationId, org.id))),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(campaigns)
+      .innerJoin(openSlots, eq(openSlots.id, campaigns.openSlotId))
+      .where(and(...filters)),
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const qs = (overrides: Record<string, string>) => {
+    const params = new URLSearchParams({ ...(status && { status }), ...(barberId && { barberId }) });
+    for (const [k, v] of Object.entries(overrides)) {
+      if (v) params.set(k, v);
+      else params.delete(k);
+    }
+    const str = params.toString();
+    return str ? `?${str}` : "";
+  };
 
   return (
     <>
       <PageHeader title="Campanhas" description="Cada vaga aberta vira uma campanha em ondas pelo WhatsApp." />
+
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <StatCard label="Campanhas (total)" value={summary.total} />
+        <StatCard label="Taxa de recuperação" value={summary.total ? percent(summary.filled / summary.total) : "—"} hint={`${summary.filled} preenchidas`} />
+        <StatCard label="Receita recuperada" value={formatMoney(summary.recoveredCents)} highlight />
+      </div>
+
       <Card>
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+          <form action="/app/campaigns" className="flex flex-wrap items-center gap-2">
+            <Select name="status" defaultValue={status} className="h-9 w-auto">
+              <option value="">Todos os status</option>
+              {Object.entries(STATUS_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </Select>
+            <Select name="barberId" defaultValue={barberId} className="h-9 w-auto">
+              <option value="">Todos os barbeiros</option>
+              {barberRows.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>
+            <button type="submit" className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm hover:bg-slate-50">Filtrar</button>
+            {(status || barberId) && (
+              <Link href="/app/campaigns" className="text-xs text-slate-500 hover:text-slate-900 hover:underline">Limpar filtros</Link>
+            )}
+          </form>
+        </div>
+
         {rows.length === 0 ? (
-          <Empty>Nenhuma campanha ainda. Cancele um horário ou abra uma vaga na agenda.</Empty>
+          <Empty>Nenhuma campanha encontrada. Cancele um horário ou abra uma vaga na agenda.</Empty>
         ) : (
           <Table>
             <thead>
@@ -75,6 +150,16 @@ export default async function CampaignsPage() {
               ))}
             </tbody>
           </Table>
+        )}
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm sm:px-5">
+            <span className="text-xs text-slate-500">Página {page} de {totalPages}</span>
+            <div className="flex gap-2">
+              {page > 1 && <Link href={`/app/campaigns${qs({ page: String(page - 1) })}`} className="text-accent hover:underline">← Anterior</Link>}
+              {page < totalPages && <Link href={`/app/campaigns${qs({ page: String(page + 1) })}`} className="text-accent hover:underline">Próxima →</Link>}
+            </div>
+          </div>
         )}
       </Card>
     </>

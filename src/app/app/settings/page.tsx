@@ -7,7 +7,8 @@ import { db } from "@/db";
 import { apiKeys } from "@/db/schema";
 import { formatDayLabel } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
-import { createApiKeyAction, revokeApiKeyAction, saveSettingsAction } from "./actions";
+import { offerMessage } from "@/modules/messaging/copy";
+import { createApiKeyAction, revokeApiKeyAction, saveSettingsAction, testWhatsAppAction } from "./actions";
 
 const DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
@@ -21,6 +22,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/app/set
     .orderBy(desc(apiKeys.createdAt));
   const newKey = sp.key ? (await cookies()).get("vc_new_key")?.value : undefined;
   const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const now = new Date();
+  const preview = offerMessage("5511999999999", {
+    customerName: "Cliente",
+    barberName: "Lucas",
+    serviceName: "Corte",
+    priceCents: 6000,
+    startsAt: new Date(now.getTime() + 3 * 3_600_000),
+    timezone: org.timezone,
+    shopName: org.name,
+    token: "exemplo",
+  });
   return (
     <>
       <PageHeader title="Configurações" />
@@ -54,6 +66,19 @@ export default async function SettingsPage({ searchParams }: PageProps<"/app/set
               <Field label="Phone number ID (WhatsApp Cloud API)" hint="Encontrado no painel da Meta em WhatsApp → Configuração da API. Liga as respostas dos clientes a esta barbearia.">
                 <Input name="whatsappPhoneNumberId" defaultValue={org.whatsappPhoneNumberId ?? ""} inputMode="numeric" />
               </Field>
+            </div>
+            <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+              <SubmitButton formAction={testWhatsAppAction} variant="secondary" size="sm" pendingText="Testando…">
+                Testar conexão
+              </SubmitButton>
+              {typeof sp.wa_ok === "string" && <span className="text-xs font-medium text-green-700">✓ Conectado: {sp.wa_ok}</span>}
+              {typeof sp.wa_error === "string" && <span className="text-xs font-medium text-red-600">{sp.wa_error}</span>}
+            </div>
+            <div className="sm:col-span-2">
+              <span className="text-xs font-medium text-slate-700">Prévia da mensagem de oferta</span>
+              <div className="mt-2 max-w-sm rounded-2xl rounded-tl-sm bg-green-100 px-4 py-3 text-sm text-slate-800">
+                {preview.body.split("\n").map((line, i) => <p key={i} className={i > 0 ? "mt-2" : ""}>{line || " "}</p>)}
+              </div>
             </div>
           </div>
         </Card>

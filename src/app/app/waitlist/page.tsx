@@ -1,13 +1,14 @@
 import { and, asc, desc, eq, gte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { SubmitButton } from "@/components/submit-button";
-import { Alert, Badge, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Select, Table, Td, Th } from "@/components/ui";
+import { StopPropagation } from "@/components/stop-propagation";
+import { Alert, Badge, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Select, Table, Th } from "@/components/ui";
 import { db } from "@/db";
 import { barbers, customers, waitlistEntries } from "@/db/schema";
 import { formatPhone } from "@/lib/format";
 import { dateKey, formatDayLabel, formatTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
-import { addWaitlistAction, cancelWaitlistAction } from "./actions";
+import { addWaitlistAction, cancelWaitlistAction, editWaitlistAction } from "./actions";
 
 export default async function WaitlistPage({ searchParams }: PageProps<"/app/waitlist">) {
   const { org } = await requireOwner();
@@ -42,29 +43,54 @@ export default async function WaitlistPage({ searchParams }: PageProps<"/app/wai
               <tbody>
                 {rows.map(({ entry, customer, barber }) => (
                   <tr key={entry.id}>
-                    <Td>
-                      <p className="font-medium text-slate-900">{customer.name}</p>
-                      <p className="text-xs text-slate-500">{formatPhone(customer.phone)}</p>
-                    </Td>
-                    <Td className="tabular text-xs">
-                      {dateKey(entry.windowStart, tz) === dateKey(entry.windowEnd, tz)
-                        ? `${formatDayLabel(entry.windowStart, tz, now)}, ${formatTime(entry.windowStart, tz)}–${formatTime(entry.windowEnd, tz)}`
-                        : `até ${formatDayLabel(entry.windowEnd, tz, now)}`}
-                    </Td>
-                    <Td>{barber ?? "Qualquer um"}</Td>
-                    <Td>
-                      {entry.status === "active" ? <Badge tone="violet">Aguardando</Badge> : entry.status === "fulfilled" ? <Badge tone="green">Atendido</Badge> : <Badge>Cancelado</Badge>}
-                    </Td>
-                    <Td className="text-right">
-                      {entry.status === "active" && (
-                        <form action={cancelWaitlistAction}>
-                          <input type="hidden" name="id" value={entry.id} />
-                          <SubmitButton size="sm" variant="ghost" confirm="Remover este pedido da lista de espera?" pendingText="Removendo…">
-                            Remover
-                          </SubmitButton>
-                        </form>
-                      )}
-                    </Td>
+                    <td colSpan={5} className="p-0">
+                      <details>
+                        <summary className="grid cursor-pointer grid-cols-[1fr_auto_auto_auto_auto] items-center gap-3 border-b border-slate-100 px-4 py-3 text-sm marker:content-none sm:px-5 [&::-webkit-details-marker]:hidden">
+                          <span>
+                            <span className="font-medium text-slate-900">{customer.name}</span>
+                            <span className="ml-2 text-xs text-slate-500">{formatPhone(customer.phone)}</span>
+                          </span>
+                          <span className="tabular hidden text-xs text-slate-600 sm:inline">
+                            {dateKey(entry.windowStart, tz) === dateKey(entry.windowEnd, tz)
+                              ? `${formatDayLabel(entry.windowStart, tz, now)}, ${formatTime(entry.windowStart, tz)}–${formatTime(entry.windowEnd, tz)}`
+                              : `até ${formatDayLabel(entry.windowEnd, tz, now)}`}
+                          </span>
+                          <span className="hidden text-xs text-slate-600 sm:inline">{barber ?? "Qualquer um"}</span>
+                          <span>
+                            {entry.status === "active" ? <Badge tone="violet">Aguardando</Badge> : entry.status === "fulfilled" ? <Badge tone="green">Atendido</Badge> : <Badge>Cancelado</Badge>}
+                          </span>
+                          <span className="text-right">
+                            {entry.status === "active" && (
+                              <StopPropagation>
+                                <form action={cancelWaitlistAction}>
+                                  <input type="hidden" name="id" value={entry.id} />
+                                  <SubmitButton size="sm" variant="ghost" confirm="Remover este pedido da lista de espera?" pendingText="Removendo…">
+                                    Remover
+                                  </SubmitButton>
+                                </form>
+                              </StopPropagation>
+                            )}
+                          </span>
+                        </summary>
+                        {entry.status === "active" && (
+                          <div className="border-b border-slate-100 bg-slate-50 px-4 py-4 sm:px-5">
+                            <form action={editWaitlistAction} className="flex flex-wrap items-end gap-3">
+                              <input type="hidden" name="id" value={entry.id} />
+                              <Field label="Dia"><Input name="date" type="date" required defaultValue={dateKey(entry.windowStart, tz)} className="w-auto" /></Field>
+                              <Field label="A partir de"><Input name="from" type="time" required defaultValue={formatTime(entry.windowStart, tz)} className="w-auto" /></Field>
+                              <Field label="Até"><Input name="to" type="time" required defaultValue={formatTime(entry.windowEnd, tz)} className="w-auto" /></Field>
+                              <Field label="Barbeiro">
+                                <Select name="barberId" defaultValue={entry.barberId ?? ""} className="w-auto">
+                                  <option value="">Qualquer um</option>
+                                  {barberRows.map((br) => <option key={br.id} value={br.id}>{br.name}</option>)}
+                                </Select>
+                              </Field>
+                              <SubmitButton size="sm" variant="secondary" pendingText="Salvando…">Salvar alterações</SubmitButton>
+                            </form>
+                          </div>
+                        )}
+                      </details>
+                    </td>
                   </tr>
                 ))}
               </tbody>

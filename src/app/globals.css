@@ -35,3 +35,15 @@ body {
   background: #cbd5e1;
   border-radius: 9999px;
 }
+
+/* Impressão: some com navegação, deixa só o conteúdo (ex.: agenda do dia). */
+@media print {
+  header,
+  aside {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}

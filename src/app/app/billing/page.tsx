@@ -63,7 +63,9 @@ export default async function BillingPage({ searchParams }: PageProps<"/app/bill
             <p className="text-sm text-slate-500">Recuperado este mês</p>
             <p className="tabular text-2xl font-semibold text-green-700">{formatMoney(recovered.cents)}</p>
             {recovered.cents > 0 && (
-              <p className="text-xs text-slate-500">{(recovered.cents / currentPrice).toFixed(1)}x o valor do plano</p>
+              <span className="mt-1 inline-flex items-center rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800">
+                {(recovered.cents / currentPrice).toFixed(1)}x o valor do plano
+              </span>
             )}
           </div>
         </div>

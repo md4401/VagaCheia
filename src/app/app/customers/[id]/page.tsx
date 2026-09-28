@@ -11,7 +11,7 @@ import { appointments, barbers, customers, offers, services } from "@/db/schema"
 import { formatPhone, percent } from "@/lib/format";
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
-import { deleteCustomerAction, updateCustomerAction } from "./actions";
+import { deleteCustomerAction, sendManualMessageAction, updateCustomerAction } from "./actions";
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/app/customers/[id]">) {
   const { org } = await requireOwner();
@@ -74,6 +74,16 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     .orderBy(desc(offers.sentAt))
     .limit(20);
 
+  // Visitas concluídas por mês, últimos 6 meses — dá uma noção rápida de frequência.
+  const monthlyVisits = (await db.execute(sql`
+    SELECT to_char(date_trunc('month', starts_at), 'Mon') AS label, count(*)::int AS n
+    FROM appointments
+    WHERE organization_id = ${org.id} AND customer_id = ${id} AND status = 'completed'
+      AND starts_at >= date_trunc('month', now()) - interval '5 months'
+    GROUP BY 1, date_trunc('month', starts_at)
+    ORDER BY date_trunc('month', starts_at)`)) as unknown as { label: string; n: number }[];
+  const maxVisits = Math.max(1, ...monthlyVisits.map((m) => m.n));
+
   const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   const portalLink = `${appUrl}/c/${customer.portalToken}`;
 
@@ -91,6 +101,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       </div>
       {typeof sp.error === "string" && <div className="mb-4"><Alert>{sp.error}</Alert></div>}
       {typeof sp.saved === "string" && <div className="mb-4"><Alert tone="green">Cliente atualizado.</Alert></div>}
+      {typeof sp.sent === "string" && <div className="mb-4"><Alert tone="green">Mensagem enviada.</Alert></div>}
 
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
@@ -99,6 +110,19 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               title="Resumo"
               subtitle={`${stats?.visits ?? 0} atendimentos concluídos${stats?.last_visit ? ` · última visita ${formatDayLabel(new Date(stats.last_visit), tz, now)}` : ""}${stats?.median_gap ? ` · ciclo de ${Math.round(stats.median_gap)} dias` : ""}`}
             />
+            {monthlyVisits.some((m) => m.n > 0) && (
+              <div className="flex items-end gap-3 px-5 py-4">
+                {monthlyVisits.map((m) => (
+                  <div key={m.label} className="flex flex-1 flex-col items-center gap-1">
+                    <div className="flex h-16 w-full items-end">
+                      <div className="w-full rounded-t bg-slate-800" style={{ height: `${(m.n / maxVisits) * 100}%` }} />
+                    </div>
+                    <span className="tabular text-xs font-medium text-slate-700">{m.n}</span>
+                    <span className="text-[10px] text-slate-400">{m.label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </Card>
 
           <Card>
@@ -175,6 +199,15 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               <Field label="WhatsApp"><Input name="phone" defaultValue={formatPhone(customer.phone)} required /></Field>
               <Field label="Notas"><Textarea name="notes" defaultValue={customer.notes ?? ""} rows={4} /></Field>
               <SubmitButton pendingText="Salvando…">Salvar</SubmitButton>
+            </form>
+          </Card>
+
+          <Card>
+            <CardHeader title="Enviar mensagem" subtitle="Vai pelo WhatsApp (ou aparece no simulador, se ainda não configurado)" />
+            <form action={sendManualMessageAction} className="space-y-3 p-5">
+              <input type="hidden" name="id" value={customer.id} />
+              <Textarea name="text" required rows={3} placeholder="Escreva a mensagem…" />
+              <SubmitButton size="sm" variant="secondary" pendingText="Enviando…">Enviar</SubmitButton>
             </form>
           </Card>
 

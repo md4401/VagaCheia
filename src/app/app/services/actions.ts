@@ -35,6 +35,23 @@ export async function updateServiceAction(form: FormData) {
   revalidatePath("/app/services");
 }
 
+export async function duplicateServiceAction(form: FormData) {
+  const { org } = await requireOwner();
+  const [original] = await db
+    .select()
+    .from(services)
+    .where(and(eq(services.id, str(form, "id")), eq(services.organizationId, org.id)));
+  if (original) {
+    await db.insert(services).values({
+      organizationId: org.id,
+      name: `${original.name} (cópia)`,
+      durationMin: original.durationMin,
+      priceCents: original.priceCents,
+    });
+  }
+  revalidatePath("/app/services");
+}
+
 export async function toggleServiceAction(form: FormData) {
   const { org } = await requireOwner();
   await db

@@ -1,11 +1,12 @@
 import { asc, eq } from "drizzle-orm";
 import { Alert, Badge, Card, CardHeader, Field, Input, PageHeader, Table, Th } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
+import { StopPropagation } from "@/components/stop-propagation";
 import { db } from "@/db";
 import { services } from "@/db/schema";
 import { formatMoney } from "@/lib/format";
 import { requireOwner } from "@/modules/auth/session";
-import { addServiceAction, toggleServiceAction, updateServiceAction } from "./actions";
+import { addServiceAction, duplicateServiceAction, toggleServiceAction, updateServiceAction } from "./actions";
 
 export default async function ServicesPage({ searchParams }: PageProps<"/app/services">) {
   const { org } = await requireOwner();
@@ -29,19 +30,24 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
                         <span className="tabular w-20">{s.durationMin} min</span>
                         <span className="tabular w-24">{formatMoney(s.priceCents)}</span>
                         <span>{s.active ? <Badge tone="green">Ativo</Badge> : <Badge>Inativo</Badge>}</span>
-                        <span className="text-right">
+                        <StopPropagation className="flex justify-end gap-1 text-right">
+                          <form action={duplicateServiceAction}>
+                            <input type="hidden" name="id" value={s.id} />
+                            <SubmitButton size="sm" variant="ghost" pendingText="Duplicando…">
+                              Duplicar
+                            </SubmitButton>
+                          </form>
                           <form action={toggleServiceAction}>
                             <input type="hidden" name="id" value={s.id} />
                             <SubmitButton
                               size="sm"
                               variant="ghost"
                               confirm={s.active ? "Desativar este serviço? Ele deixa de aparecer na agenda." : undefined}
-                              onClick={(e) => e.stopPropagation()}
                             >
                               {s.active ? "Desativar" : "Ativar"}
                             </SubmitButton>
                           </form>
-                        </span>
+                        </StopPropagation>
                       </summary>
                       <div className="border-b border-slate-100 bg-slate-50 px-5 py-4">
                         <form action={updateServiceAction} className="flex flex-wrap items-end gap-3">

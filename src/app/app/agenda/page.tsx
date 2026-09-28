@@ -3,9 +3,10 @@ import { ChevronLeft, ChevronRight, Megaphone } from "lucide-react";
 import Link from "next/link";
 import { AgendaCalendar, type CalItem } from "@/components/agenda-calendar";
 import { barberColor } from "@/lib/barber-colors";
+import { PrintButton } from "@/components/print-button";
 import { Alert, Card, CardHeader, Field, Input, PageHeader, Select } from "@/components/ui";
 import { db } from "@/db";
-import { appointments, barbers, campaigns, customers, openSlots, services } from "@/db/schema";
+import { appointments, barbers, campaigns, customers, openSlots, services, waitlistEntries } from "@/db/schema";
 import { formatMoney, formatPhone } from "@/lib/format";
 import { addMinutes, dateKey, dayRange, formatLongDate, parseDateKey, zonedParts, zonedTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
@@ -37,7 +38,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
   const p = zonedParts(day, tz);
   const shift = (n: number) => dateKey(zonedTime(p.year, p.month, p.day + n, 12, 0, tz), tz);
 
-  const [barberRows, serviceRows, apptRows, slotRows, customerRows] = await Promise.all([
+  const [barberRows, serviceRows, apptRows, slotRows, customerRows, waitlistRows] = await Promise.all([
     db.select().from(barbers).where(and(eq(barbers.organizationId, org.id), eq(barbers.active, true))).orderBy(asc(barbers.name)),
     db.select().from(services).where(and(eq(services.organizationId, org.id), eq(services.active, true))).orderBy(asc(services.name)),
     db
@@ -64,6 +65,18 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
       .from(customers)
       .where(and(eq(customers.organizationId, org.id), isNull(customers.deletedAt)))
       .orderBy(asc(customers.name)),
+    db
+      .select({ entry: waitlistEntries, customer: customers.name })
+      .from(waitlistEntries)
+      .innerJoin(customers, eq(customers.id, waitlistEntries.customerId))
+      .where(
+        and(
+          eq(waitlistEntries.organizationId, org.id),
+          eq(waitlistEntries.status, "active"),
+          lt(waitlistEntries.windowStart, end),
+          gte(waitlistEntries.windowEnd, start),
+        ),
+      ),
   ]);
 
   const worksToday = org.workDays.includes(p.weekday);
@@ -103,7 +116,10 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
   const calItems: CalItem[] = barberRows.flatMap((barber) =>
     itemsFor(barber.id).map((it): CalItem => {
       if (it.kind === "gap") {
-        return { kind: "gap", barberId: barber.id, startMs: it.start.getTime(), endMs: it.end.getTime() };
+        const waiting = waitlistRows
+          .filter((w) => (w.entry.barberId === null || w.entry.barberId === barber.id) && w.entry.windowStart < it.end && w.entry.windowEnd > it.start)
+          .map((w) => w.customer);
+        return { kind: "gap", barberId: barber.id, startMs: it.start.getTime(), endMs: it.end.getTime(), waiting };
       }
       if (it.kind === "slot") {
         return {
@@ -143,7 +159,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
         title="Agenda"
         description={`${formatLongDate(day, tz)}${worksToday ? ` · ${org.openHour}h às ${org.closeHour}h` : " · fechado"}`}
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link href={`/app/agenda?date=${shift(-1)}`} className="rounded-lg border border-slate-200 bg-white p-2 hover:bg-slate-50" aria-label="Dia anterior">
               <ChevronLeft className="size-4" />
             </Link>
@@ -151,6 +167,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
             <Link href={`/app/agenda?date=${shift(1)}`} className="rounded-lg border border-slate-200 bg-white p-2 hover:bg-slate-50" aria-label="Próximo dia">
               <ChevronRight className="size-4" />
             </Link>
+            <div className="print:hidden"><PrintButton /></div>
           </div>
         }
       />
@@ -177,7 +194,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
         />
       </Card>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid gap-6 lg:grid-cols-2 print:hidden">
         <Card>
           <CardHeader title="Novo atendimento" />
           <form action={createAppointmentAction} className="grid gap-3 p-5 sm:grid-cols-2">
@@ -205,7 +222,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
           </datalist>
         </Card>
 
-        <Card>
+        <Card id="abrir-vaga" className="scroll-mt-6">
           <CardHeader title="Abrir vaga" subtitle="Horário livre que você quer preencher agora" />
           <form action={openSlotAction} className="grid gap-3 p-5 sm:grid-cols-2">
             <input type="hidden" name="date" value={key} />

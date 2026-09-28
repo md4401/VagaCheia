@@ -12,6 +12,7 @@ const steps = [
 
 export default async function Home() {
   if (await getCurrentUser()) redirect("/app");
+  const salesWhatsapp = process.env.SALES_WHATSAPP_NUMBER;
   return (
     <main className="min-h-screen bg-gradient-to-b from-indigo-50/60 via-white to-white">
       <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
@@ -65,6 +66,17 @@ export default async function Home() {
           VagaCheia · WhatsApp que enche a agenda da sua barbearia
         </footer>
       </div>
+
+      {salesWhatsapp && (
+        <a
+          href={`https://wa.me/${salesWhatsapp}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="fixed bottom-5 right-5 flex items-center gap-2 rounded-full bg-green-600 px-4 py-3 text-sm font-medium text-white shadow-lg transition-transform hover:scale-105"
+        >
+          <MessageCircle className="size-4" /> Falar no WhatsApp
+        </a>
+      )}
     </main>
   );
 }

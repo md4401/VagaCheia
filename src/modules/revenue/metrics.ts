@@ -148,7 +148,22 @@ export async function getDashboard(db: Db, org: Organization, now = new Date()) 
         ORDER BY o.starts_at LIMIT 10`,
   );
 
+  // "Emperradas": todas as ondas já foram enviadas e ninguém aceitou, mas a vaga
+  // continua aberta — o dono ainda não fechou nem reabriu a campanha.
+  const stuck = await rows<{ id: string; campaign_id: string; starts_at: Date; barber: string; service: string }>(
+    db,
+    sql`SELECT o.id, c.id AS campaign_id, o.starts_at, b.name AS barber, s.name AS service
+        FROM open_slots o
+        JOIN campaigns c ON c.open_slot_id = o.id
+        JOIN barbers b ON b.id = o.barber_id
+        JOIN services s ON s.id = o.service_id
+        WHERE o.organization_id = ${org.id} AND o.status = 'open' AND c.status = 'exhausted'
+        ORDER BY o.starts_at LIMIT 5`,
+  );
+
   return {
+    stuck,
+    prevRecoveredMonthCents: series.length >= 2 ? series[series.length - 2].cents : 0,
     occupancy: capacityMin > 0 ? Math.min(1, num(booked.minutes) / capacityMin) : null,
     appointmentsToday: num(booked.count),
     recoveredToday,
