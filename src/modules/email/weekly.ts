@@ -33,7 +33,7 @@ export async function sendWeeklyReports(db: Db, now = new Date()) {
     const owners = await db
       .select({ email: users.email })
       .from(users)
-      .where(and(eq(users.organizationId, org.id), eq(users.role, "owner")));
+      .where(and(eq(users.organizationId, org.id), eq(users.role, "owner"), eq(users.weeklyEmailEnabled, true)));
     if (owners.length === 0) continue;
     const week = await recoveredBetween(db, org.id, new Date(now.getTime() - 7 * DAY_MS), now);
     const dash = await getDashboard(db, org, now);

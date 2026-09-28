@@ -43,6 +43,20 @@ export function getPreapproval(id: string) {
   return mp<Preapproval>(`/preapproval/${encodeURIComponent(id)}`);
 }
 
+export type Payment = { id: number; status: string; status_detail?: string; transaction_amount: number; date_approved?: string; date_created: string };
+
+/**
+ * Histórico de cobranças da assinatura (pagamentos recorrentes gerados pelo
+ * preapproval carregam o mesmo external_reference). Não crítico: quem chama
+ * deve tratar falhas sem quebrar a página de faturamento.
+ */
+export async function listPayments(externalReference: string) {
+  const res = await mp<{ results: Payment[] }>(
+    `/v1/payments/search?sort=date_created&criteria=desc&external_reference=${encodeURIComponent(externalReference)}`,
+  );
+  return res.results ?? [];
+}
+
 export function cancelPreapproval(id: string) {
   return mp<Preapproval>(`/preapproval/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ status: "cancelled" }) });
 }

@@ -79,11 +79,29 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
       ),
   ]);
 
-  const worksToday = org.workDays.includes(p.weekday);
-  const dayOpen = zonedTime(p.year, p.month, p.day, org.openHour, 0, tz);
-  const dayClose = zonedTime(p.year, p.month, p.day, org.closeHour, 0, tz);
+  // Cada barbeiro pode ter expediente próprio; em branco, herda o da barbearia.
+  function barberHours(b: (typeof barberRows)[number]) {
+    const workDays = b.workDays ?? org.workDays;
+    const openHour = b.openHour ?? org.openHour;
+    const closeHour = b.closeHour ?? org.closeHour;
+    return {
+      worksToday: workDays.includes(p.weekday),
+      dayOpen: zonedTime(p.year, p.month, p.day, openHour, 0, tz),
+      dayClose: zonedTime(p.year, p.month, p.day, closeHour, 0, tz),
+    };
+  }
+  const hoursByBarber = new Map(barberRows.map((b) => [b.id, barberHours(b)] as const));
+  const working = barberRows.filter((b) => hoursByBarber.get(b.id)!.worksToday);
+  const worksToday = working.length > 0;
+  const dayOpen = working.length
+    ? new Date(Math.min(...working.map((b) => hoursByBarber.get(b.id)!.dayOpen.getTime())))
+    : zonedTime(p.year, p.month, p.day, org.openHour, 0, tz);
+  const dayClose = working.length
+    ? new Date(Math.max(...working.map((b) => hoursByBarber.get(b.id)!.dayClose.getTime())))
+    : zonedTime(p.year, p.month, p.day, org.closeHour, 0, tz);
 
   function itemsFor(barberId: string): Item[] {
+    const hours = hoursByBarber.get(barberId)!;
     const items: Item[] = [
       ...apptRows
         .filter((r) => r.appt.barberId === barberId)
@@ -92,11 +110,11 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
         .filter((r) => r.slot.barberId === barberId)
         .map((r) => ({ kind: "slot" as const, start: r.slot.startsAt, end: r.slot.endsAt, data: r.slot, service: r.service, campaign: r.campaign })),
     ].sort((a, b) => a.start.getTime() - b.start.getTime());
-    if (!worksToday) return items;
+    if (!hours.worksToday) return items;
     // Buracos de 30+ minutos no expediente viram sugestões de vaga.
     const gaps: Item[] = [];
-    let cursor = dayOpen;
-    for (const it of [...items, { start: dayClose, end: dayClose }]) {
+    let cursor = hours.dayOpen;
+    for (const it of [...items, { start: hours.dayClose, end: hours.dayClose }]) {
       const gapStart = cursor < now ? new Date(Math.ceil(addMinutes(now, MIN_LEAD_MIN).getTime() / 1_800_000) * 1_800_000) : cursor;
       if (it.start.getTime() - gapStart.getTime() >= 30 * 60_000) gaps.push({ kind: "gap", start: gapStart, end: it.start });
       if (it.end > cursor) cursor = it.end;
@@ -110,7 +128,17 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
 
   const barberInfos = barberRows.map((b, i) => {
     const c = barberColor(i);
-    return { id: b.id, name: b.name, color: c.bg, textColor: c.text };
+    const hours = hoursByBarber.get(b.id)!;
+    return {
+      id: b.id,
+      name: b.name,
+      color: c.bg,
+      textColor: c.text,
+      photoUrl: b.photoUrl,
+      worksToday: hours.worksToday,
+      openMs: hours.dayOpen.getTime(),
+      closeMs: hours.dayClose.getTime(),
+    };
   });
 
   const calItems: CalItem[] = barberRows.flatMap((barber) =>
@@ -157,7 +185,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
     <>
       <PageHeader
         title="Agenda"
-        description={`${formatLongDate(day, tz)}${worksToday ? ` · ${org.openHour}h às ${org.closeHour}h` : " · fechado"}`}
+        description={`${formatLongDate(day, tz)}${worksToday ? ` · ${zonedParts(dayOpen, tz).hour}h às ${zonedParts(dayClose, tz).hour}h` : " · fechado"}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Link href={`/app/agenda?date=${shift(-1)}`} className="rounded-lg border border-slate-200 bg-white p-2 hover:bg-slate-50" aria-label="Dia anterior">

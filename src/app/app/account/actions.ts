@@ -8,6 +8,16 @@ import { str } from "@/lib/actions";
 import { hashPassword, verifyPassword } from "@/modules/auth/password";
 import { createSession, requireUser } from "@/modules/auth/session";
 
+export async function updateProfileAction(form: FormData) {
+  const { user } = await requireUser();
+  const photoUrl = str(form, "photoUrl");
+  await db
+    .update(users)
+    .set({ photoUrl: photoUrl || null, weeklyEmailEnabled: str(form, "weeklyEmailEnabled") === "on" })
+    .where(eq(users.id, user.id));
+  redirect("/app/account?profileSaved=1");
+}
+
 export async function changePasswordAction(form: FormData) {
   const { user } = await requireUser();
   if (!(await verifyPassword(str(form, "current"), user.passwordHash))) redirect("/app/account?error=Senha atual incorreta");

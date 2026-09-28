@@ -20,13 +20,13 @@ export default async function ReportsPage() {
   const [holdout, byBarber, byOrigin, byWave] = await Promise.all([
     holdoutReport(db, org, now),
     db.execute(sql`
-      SELECT b.name,
+      SELECT b.name, b.commission_percent, b.monthly_goal_cents,
              count(*) FILTER (WHERE s.status = 'filled')::int AS filled,
              count(*) FILTER (WHERE s.status = 'expired')::int AS lost,
              coalesce(sum(s.price_cents) FILTER (WHERE s.status = 'filled'), 0)::int AS cents
       FROM open_slots s JOIN barbers b ON b.id = s.barber_id
       WHERE s.organization_id = ${org.id} AND s.created_at BETWEEN ${range}
-      GROUP BY b.name ORDER BY cents DESC`) as unknown as Promise<Row[]>,
+      GROUP BY b.id, b.name, b.commission_percent, b.monthly_goal_cents ORDER BY cents DESC`) as unknown as Promise<Row[]>,
     db.execute(sql`
       SELECT CASE
                WHEN s.origin = 'manual' THEN 'Vaga aberta manualmente'
@@ -95,18 +95,36 @@ export default async function ReportsPage() {
 
       <div className="grid gap-6 xl:grid-cols-3">
         <Card>
-          <CardHeader title="Por barbeiro" />
+          <CardHeader title="Por barbeiro" subtitle="Comissão e meta sobre a receita recuperada" />
           {byBarber.length === 0 ? <Empty>Sem vagas neste mês.</Empty> : (
             <Table>
               <thead><tr><Th>Barbeiro</Th><Th>Preenchidas</Th><Th>Recuperado</Th></tr></thead>
               <tbody>
-                {byBarber.map((r) => (
-                  <tr key={String(r.name)}>
-                    <Td className="font-medium">{r.name}</Td>
-                    <Td className="tabular">{r.filled} <span className="text-xs text-slate-400">/ {Number(r.filled) + Number(r.lost)}</span></Td>
-                    <Td className="tabular">{formatMoney(Number(r.cents))}</Td>
-                  </tr>
-                ))}
+                {byBarber.map((r) => {
+                  const cents = Number(r.cents);
+                  const commissionPercent = Number(r.commission_percent ?? 0);
+                  const goalCents = r.monthly_goal_cents === null ? null : Number(r.monthly_goal_cents);
+                  return (
+                    <tr key={String(r.name)}>
+                      <Td className="font-medium">{r.name}</Td>
+                      <Td className="tabular">{r.filled} <span className="text-xs text-slate-400">/ {Number(r.filled) + Number(r.lost)}</span></Td>
+                      <Td className="tabular">
+                        {formatMoney(cents)}
+                        {commissionPercent > 0 && (
+                          <span className="ml-1 text-xs text-slate-400">· comissão {formatMoney(Math.round((cents * commissionPercent) / 100))}</span>
+                        )}
+                        {goalCents !== null && goalCents > 0 && (
+                          <div className="mt-1 h-1.5 w-24 rounded-full bg-slate-100">
+                            <div className="h-1.5 rounded-full bg-slate-800" style={{ width: `${Math.min(100, (cents / goalCents) * 100)}%` }} />
+                          </div>
+                        )}
+                        {goalCents !== null && goalCents > 0 && (
+                          <span className="text-xs text-slate-400">meta {formatMoney(goalCents)}</span>
+                        )}
+                      </Td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </Table>
           )}

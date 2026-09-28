@@ -20,13 +20,13 @@ export async function GET() {
 
   const [byBarber, byOrigin, byWave] = await Promise.all([
     db.execute(sql`
-      SELECT b.name,
+      SELECT b.name, b.commission_percent,
              count(*) FILTER (WHERE s.status = 'filled')::int AS filled,
              count(*) FILTER (WHERE s.status = 'expired')::int AS lost,
              coalesce(sum(s.price_cents) FILTER (WHERE s.status = 'filled'), 0)::int AS cents
       FROM open_slots s JOIN barbers b ON b.id = s.barber_id
       WHERE s.organization_id = ${org.id} AND s.created_at BETWEEN ${range}
-      GROUP BY b.name ORDER BY cents DESC`) as unknown as Promise<Row[]>,
+      GROUP BY b.id, b.name, b.commission_percent ORDER BY cents DESC`) as unknown as Promise<Row[]>,
     db.execute(sql`
       SELECT CASE
                WHEN s.origin = 'manual' THEN 'Vaga aberta manualmente'
@@ -46,8 +46,12 @@ export async function GET() {
 
   const lines: string[] = [];
   lines.push(`Relatório do mês;${month.start.toISOString().slice(0, 10)} a ${month.end.toISOString().slice(0, 10)}`, "");
-  lines.push("Por barbeiro", line(["barbeiro", "preenchidas", "perdidas", "recuperado_centavos"]));
-  for (const r of byBarber) lines.push(line([String(r.name), Number(r.filled), Number(r.lost), Number(r.cents)]));
+  lines.push("Por barbeiro", line(["barbeiro", "preenchidas", "perdidas", "recuperado_centavos", "comissao_centavos"]));
+  for (const r of byBarber) {
+    const cents = Number(r.cents);
+    const commission = Math.round((cents * Number(r.commission_percent ?? 0)) / 100);
+    lines.push(line([String(r.name), Number(r.filled), Number(r.lost), cents, commission]));
+  }
   lines.push("", "Por origem da vaga", line(["origem", "total", "preenchidas", "recuperado_centavos"]));
   for (const r of byOrigin) lines.push(line([String(r.origin), Number(r.slots), Number(r.filled), Number(r.cents)]));
   lines.push("", "Conversão por onda", line(["onda", "enviadas", "reservaram"]));

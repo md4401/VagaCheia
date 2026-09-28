@@ -10,7 +10,31 @@ import { hexToRgba } from "@/lib/barber-colors";
 import { formatMoney } from "@/lib/format";
 import { formatTime } from "@/lib/time";
 
-export type BarberInfo = { id: string; name: string; color: string; textColor: "white" | "dark" };
+export type BarberInfo = {
+  id: string;
+  name: string;
+  color: string;
+  textColor: "white" | "dark";
+  photoUrl: string | null;
+  worksToday: boolean;
+  openMs: number;
+  closeMs: number;
+};
+
+function Avatar({ barber, size = "size-5" }: { barber: BarberInfo; size?: string }) {
+  if (barber.photoUrl) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={barber.photoUrl} alt="" className={cn(size, "shrink-0 rounded-full object-cover")} />;
+  }
+  return (
+    <span
+      className={cn(size, "flex shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white")}
+      style={{ backgroundColor: barber.color }}
+    >
+      {barber.name.charAt(0).toUpperCase()}
+    </span>
+  );
+}
 
 export type CalItem =
   | { kind: "gap"; barberId: string; startMs: number; endMs: number; waiting: string[] }
@@ -106,7 +130,7 @@ export function AgendaCalendar({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-slate-100 px-4 py-3 text-xs text-slate-600 sm:px-5">
         {barbers.map((b) => (
           <span key={b.id} className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full" style={{ backgroundColor: b.color }} />
+            <Avatar barber={b} size="size-4" />
             {b.name}
           </span>
         ))}
@@ -138,7 +162,7 @@ export function AgendaCalendar({
             return (
               <div key={barber.id} className="min-w-[160px] flex-1 border-l border-slate-100">
                 <div className="flex h-6 items-center gap-1.5 px-2 text-xs font-medium text-slate-700">
-                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: barber.color }} />
+                  <Avatar barber={barber} size="size-4" />
                   <span className="truncate">{barber.name}</span>
                 </div>
                 <div
@@ -149,6 +173,24 @@ export function AgendaCalendar({
                     backgroundSize: `100% ${PX_PER_MIN * 60}px`,
                   }}
                 >
+                  {!barber.worksToday && (
+                    <div className="absolute inset-0 z-20 flex items-center justify-center rounded-md bg-slate-100/90 text-[11px] text-slate-400">
+                      Fechado
+                    </div>
+                  )}
+                  {barber.worksToday && barber.openMs > dayOpenMs && (
+                    <div
+                      className="absolute inset-x-0 top-0 z-10 bg-slate-100/80"
+                      style={{ height: top(barber.openMs) }}
+                    />
+                  )}
+                  {barber.worksToday && barber.closeMs < dayCloseMs && (
+                    <div
+                      className="absolute inset-x-0 bottom-0 z-10 bg-slate-100/80"
+                      style={{ height: height - top(barber.closeMs) }}
+                    />
+                  )}
+
                   {nowMs >= dayOpenMs && nowMs <= dayCloseMs && (
                     <div className="absolute inset-x-0 z-10 border-t-2 border-red-500" style={{ top: top(nowMs) }} />
                   )}
@@ -252,7 +294,7 @@ export function AgendaCalendar({
         <div className="border-t border-slate-100 p-4 sm:p-5" data-testid="agenda-detail">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
-              <span className="size-2.5 rounded-full" style={{ backgroundColor: selectedBarber.color }} />
+              <Avatar barber={selectedBarber} size="size-5" />
               {selectedBarber.name} · {formatTime(new Date(selected.startMs), tz)}–{formatTime(new Date(selected.endMs), tz)}
             </div>
             <button onClick={() => setSelectedId(null)} aria-label="Fechar" className="text-slate-400 hover:text-slate-700">

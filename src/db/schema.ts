@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import {
   bigserial,
   boolean,
+  date,
   integer,
   jsonb,
   pgTable,
@@ -44,6 +45,13 @@ export const barbers = pgTable("barbers", {
   phone: text("phone"),
   active: boolean("active").notNull().default(true),
   externalId: text("external_id"),
+  // Em branco = usa o expediente da barbearia (organizations).
+  workDays: smallint("work_days").array(),
+  openHour: smallint("open_hour"),
+  closeHour: smallint("close_hour"),
+  commissionPercent: smallint("commission_percent").notNull().default(0),
+  monthlyGoalCents: integer("monthly_goal_cents"),
+  photoUrl: text("photo_url"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -55,6 +63,8 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ["owner", "barber"] }).notNull().default("owner"),
   barberId: uuid("barber_id"),
+  photoUrl: text("photo_url"),
+  weeklyEmailEnabled: boolean("weekly_email_enabled").notNull().default(true),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -73,6 +83,8 @@ export const services = pgTable("services", {
   priceCents: integer("price_cents").notNull(),
   active: boolean("active").notNull().default(true),
   externalId: text("external_id"),
+  category: text("category"),
+  sortOrder: integer("sort_order").notNull().default(0),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -81,6 +93,7 @@ export const customers = pgTable("customers", {
   organizationId: orgId(),
   name: text("name").notNull(),
   phone: text("phone").notNull(),
+  birthday: date("birthday", { mode: "string" }),
   optedIn: boolean("opted_in").notNull().default(false),
   optedInAt: ts("opted_in_at"),
   optedOutAt: ts("opted_out_at"),

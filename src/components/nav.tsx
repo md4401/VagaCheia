@@ -111,7 +111,13 @@ function RailLink({ href, label, icon: Icon }: { href: string; label: string; ic
 
 /** Cabeçalho + menu gaveta — celular (abaixo de md). */
 export function MobileNav(
-  props: NavProps & { orgName: string; userName: string; roleLabel: string; logoutAction: () => void | Promise<void> },
+  props: NavProps & {
+    orgName: string;
+    userName: string;
+    userPhotoUrl: string | null;
+    roleLabel: string;
+    logoutAction: () => void | Promise<void>;
+  },
 ) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -147,7 +153,12 @@ export function MobileNav(
           <Scissors className="size-4" /> VagaCheia
         </div>
         <Link href="/app/account" aria-label="Minha conta" className="-mr-2 flex size-10 items-center justify-center text-slate-300 hover:text-white">
-          <UserCog className="size-5" />
+          {props.userPhotoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={props.userPhotoUrl} alt="" className="size-6 rounded-full object-cover" />
+          ) : (
+            <UserCog className="size-5" />
+          )}
         </Link>
       </header>
 
@@ -186,8 +197,20 @@ export function MobileNav(
         </nav>
 
         <div className="border-t border-white/10 px-5 pt-4">
-          <p className="truncate text-sm font-medium text-white">{props.userName}</p>
-          <p className="truncate text-xs text-slate-400">{props.roleLabel}</p>
+          <div className="flex items-center gap-2">
+            {props.userPhotoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={props.userPhotoUrl} alt="" className="size-7 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-medium text-white">
+                {props.userName.charAt(0).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-white">{props.userName}</p>
+              <p className="truncate text-xs text-slate-400">{props.roleLabel}</p>
+            </div>
+          </div>
           <Link href="/app/account" className="mt-3 flex items-center gap-2 py-1 text-xs text-slate-400 hover:text-white">
             <UserCog className="size-3.5" /> Minha conta
           </Link>

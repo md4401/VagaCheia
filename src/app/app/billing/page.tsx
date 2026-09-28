@@ -1,16 +1,36 @@
 import { Check } from "lucide-react";
 import { SubmitButton } from "@/components/submit-button";
-import { Alert, Badge, Button, Card, PageHeader, cn } from "@/components/ui";
+import { Alert, Badge, Button, Card, CardHeader, Empty, PageHeader, Table, Td, Th, cn } from "@/components/ui";
 import { db } from "@/db";
 import type { Plan } from "@/db/schema";
 import { formatMoney } from "@/lib/format";
-import { formatLongDate, monthRange } from "@/lib/time";
+import { formatLongDate, formatDayLabel, monthRange } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
-import { mercadoPagoEnabled } from "@/modules/billing/mercadopago";
+import { listPayments, mercadoPagoEnabled, type Payment } from "@/modules/billing/mercadopago";
 import { isEntitled, PLANS, trialDaysLeft } from "@/modules/billing/plans";
 import { getSubscription } from "@/modules/billing/service";
 import { recoveredBetween } from "@/modules/revenue/metrics";
 import { cancelSubscriptionAction, subscribeAction } from "./actions";
+
+const PAYMENT_STATUS: Record<string, [string, "green" | "amber" | "red" | "slate"]> = {
+  approved: ["Aprovado", "green"],
+  pending: ["Pendente", "amber"],
+  in_process: ["Em processamento", "amber"],
+  rejected: ["Recusado", "red"],
+  refunded: ["Reembolsado", "slate"],
+  cancelled: ["Cancelado", "slate"],
+};
+
+/** Best-effort: a página de faturamento nunca deve quebrar por causa disso. */
+async function safeListPayments(org: { id: string; timezone: string }, sub: { plan: string; providerSubscriptionId: string | null }) {
+  if (!mercadoPagoEnabled() || !sub.providerSubscriptionId) return null;
+  try {
+    return await listPayments(`${org.id}:${sub.plan}`);
+  } catch (err) {
+    console.error("[billing] falha ao buscar histórico de faturas:", err);
+    return null;
+  }
+}
 
 const STATUS: Record<string, [string, "green" | "blue" | "amber" | "red" | "slate"]> = {
   trialing: ["Em teste", "blue"],
@@ -30,6 +50,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/app/bill
   const [label, tone] = STATUS[sub.status];
   const entitled = isEntitled(sub, now);
   const currentPrice = PLANS[sub.plan].priceCents;
+  const payments = await safeListPayments(org, sub);
 
   return (
     <>
@@ -93,6 +114,31 @@ export default async function BillingPage({ searchParams }: PageProps<"/app/bill
           );
         })}
       </div>
+
+      {payments !== null && (
+        <Card className="mt-6 max-w-4xl">
+          <CardHeader title="Histórico de faturas" subtitle="Cobranças do Mercado Pago" />
+          {payments.length === 0 ? (
+            <Empty>Nenhuma cobrança ainda.</Empty>
+          ) : (
+            <Table>
+              <thead><tr><Th>Data</Th><Th>Valor</Th><Th>Status</Th></tr></thead>
+              <tbody>
+                {payments.map((p: Payment) => {
+                  const [label, tone] = PAYMENT_STATUS[p.status] ?? [p.status, "slate"];
+                  return (
+                    <tr key={p.id}>
+                      <Td>{formatDayLabel(new Date(p.date_approved ?? p.date_created), org.timezone, now)}</Td>
+                      <Td className="tabular">{formatMoney(Math.round(p.transaction_amount * 100))}</Td>
+                      <Td><Badge tone={tone}>{label}</Badge></Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+      )}
 
       {sub.status === "active" && (
         <form action={cancelSubscriptionAction} className="mt-6">

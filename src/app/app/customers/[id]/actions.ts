@@ -17,11 +17,12 @@ export async function updateCustomerAction(form: FormData) {
   const name = str(form, "name");
   const phone = normalizePhone(str(form, "phone"));
   const notes = str(form, "notes");
+  const birthday = str(form, "birthday");
   if (!name || !phone) redirect(`/app/customers/${id}?error=Informe nome e telefone válido (com DDD)`);
   try {
     await db
       .update(customers)
-      .set({ name, phone, notes: notes || null })
+      .set({ name, phone, notes: notes || null, birthday: birthday || null })
       .where(and(eq(customers.id, id), eq(customers.organizationId, org.id), isNull(customers.deletedAt)));
   } catch (err) {
     const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;

@@ -197,6 +197,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               <input type="hidden" name="id" value={customer.id} />
               <Field label="Nome"><Input name="name" defaultValue={customer.name} required /></Field>
               <Field label="WhatsApp"><Input name="phone" defaultValue={formatPhone(customer.phone)} required /></Field>
+              <Field label="Aniversário" hint="Opcional — usado para campanhas de data especial"><Input name="birthday" type="date" defaultValue={customer.birthday ?? ""} /></Field>
               <Field label="Notas"><Textarea name="notes" defaultValue={customer.notes ?? ""} rows={4} /></Field>
               <SubmitButton pendingText="Salvando…">Salvar</SubmitButton>
             </form>

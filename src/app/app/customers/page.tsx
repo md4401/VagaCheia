@@ -14,6 +14,7 @@ type Row = {
   phone: string;
   opted_in: boolean;
   opted_out_at: Date | null;
+  birthday: string | null;
   visits: number;
   last_visit: Date | null;
   median_gap: number | null;
@@ -32,6 +33,7 @@ const FILTERS = [
   { key: "", label: "Todos" },
   { key: "sumidos", label: "Sumidos" },
   { key: "sem-optin", label: "Sem opt-in" },
+  { key: "aniversariantes", label: "Aniversariantes do mês" },
 ] as const;
 
 export default async function CustomersPage({ searchParams }: PageProps<"/app/customers">) {
@@ -48,7 +50,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
       FROM appointments
       WHERE organization_id = ${org.id} AND status = 'completed' AND customer_id IS NOT NULL
     )
-    SELECT c.id, c.name, c.phone, c.opted_in, c.opted_out_at,
+    SELECT c.id, c.name, c.phone, c.opted_in, c.opted_out_at, c.birthday,
            (SELECT count(*) FROM visits v WHERE v.customer_id = c.id)::int AS visits,
            (SELECT max(starts_at) FROM visits v WHERE v.customer_id = c.id) AS last_visit,
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY gap) FROM visits v WHERE v.customer_id = c.id AND gap IS NOT NULL) AS median_gap,
@@ -58,6 +60,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
     WHERE c.organization_id = ${org.id} AND c.deleted_at IS NULL
       AND (${q} = '' OR c.name ILIKE ${like} OR c.phone LIKE ${like})
       AND (${filter} <> 'sem-optin' OR NOT c.opted_in)
+      AND (${filter} <> 'aniversariantes' OR extract(month FROM c.birthday) = extract(month FROM now()))
     ORDER BY ${SORTS[sort]}
     LIMIT 200`)) as unknown as Row[];
 
@@ -163,7 +166,10 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
                       <Link href={`/app/customers/${c.id}`} className="font-medium text-slate-900 underline-offset-2 hover:underline">
                         {c.name}
                       </Link>
-                      <p className="text-xs text-slate-500">{formatPhone(c.phone)}</p>
+                      <p className="text-xs text-slate-500">
+                        {formatPhone(c.phone)}
+                        {filter === "aniversariantes" && c.birthday && ` · 🎂 ${c.birthday.slice(8, 10)}/${c.birthday.slice(5, 7)}`}
+                      </p>
                     </Td>
                     <Td className="tabular">{c.visits}</Td>
                     <Td className="tabular text-xs">
