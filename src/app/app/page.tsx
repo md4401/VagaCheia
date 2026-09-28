@@ -36,6 +36,13 @@ export default async function DashboardPage() {
     .from(campaigns)
     .where(eq(campaigns.organizationId, org.id));
 
+  const [optedInCount] = await db
+    .select({ count: count() })
+    .from(customers)
+    .where(and(eq(customers.organizationId, org.id), isNull(customers.deletedAt), eq(customers.optedIn, true)));
+  const optInShare = customerCount.count > 0 ? optedInCount.count / customerCount.count : null;
+  const lowOptIn = customerCount.count >= 10 && optInShare !== null && optInShare < 0.5;
+
   const steps = [
     { done: barbersWithPhone.count > 0, label: "Cadastre seus barbeiros com WhatsApp", href: "/app/barbers" },
     { done: customerCount.count >= 10, label: "Importe seus clientes", href: "/app/customers" },
@@ -75,6 +82,18 @@ export default async function DashboardPage() {
               </Link>
             ))}
           </div>
+        </Card>
+      )}
+
+      {lowOptIn && (
+        <Card className="mb-6 border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          <p className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="size-4 shrink-0" /> Só {percent(optInShare!)} dos clientes aceitam receber avisos de vaga
+          </p>
+          <p className="mt-1 text-amber-800">
+            Sem opt-in, esses clientes nunca recebem oferta — o alcance das campanhas fica limitado.{" "}
+            <Link href="/app/customers?filter=sem-optin" className="font-medium underline">Ver quem está sem opt-in →</Link>
+          </p>
         </Card>
       )}
 

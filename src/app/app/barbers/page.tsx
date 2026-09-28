@@ -72,7 +72,15 @@ export default async function BarbersPage({ searchParams }: PageProps<"/app/barb
                         )}
                         <span className="truncate font-medium text-slate-900">{b.name}</span>
                       </span>
-                      <span className="hidden text-xs text-slate-500 sm:inline">{b.phone ? formatPhone(b.phone) : "—"}</span>
+                      <span className="hidden text-xs sm:inline">
+                        {b.phone ? (
+                          formatPhone(b.phone)
+                        ) : (
+                          <span className="font-medium text-amber-700" title="Sem WhatsApp: não consegue avisar vagas nem receber avisos">
+                            Sem WhatsApp
+                          </span>
+                        )}
+                      </span>
                       <span className="tabular hidden text-xs text-slate-500 sm:inline">{b.commissionPercent}%</span>
                       <span className="hidden text-xs sm:inline">
                         {loginByBarber.has(b.id) ? <span className="text-slate-600">{loginByBarber.get(b.id)}</span> : <span className="text-slate-400">sem acesso</span>}
