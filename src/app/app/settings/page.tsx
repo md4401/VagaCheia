@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Alert, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Table, Td, Th } from "@/components/ui";
 import { db } from "@/db";
 import { apiKeys } from "@/db/schema";
+import { formatPhone } from "@/lib/format";
 import { formatDayLabel } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 import { offerMessage } from "@/modules/messaging/copy";
@@ -43,6 +44,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/app/set
           <CardHeader title="Barbearia" subtitle="O expediente define a capacidade usada na taxa de ocupação." />
           <div className="grid gap-4 p-5 sm:grid-cols-2">
             <div className="sm:col-span-2"><Field label="Nome"><Input name="name" defaultValue={org.name} required /></Field></div>
+            <Field label="Telefone/WhatsApp de contato" hint="Mostrado para o cliente no portal (opcional)">
+              <Input name="contactPhone" defaultValue={org.contactPhone ? formatPhone(org.contactPhone) : ""} placeholder="(11) 99999-0000" />
+            </Field>
+            <Field label="Endereço" hint="Mostrado para o cliente no portal (opcional)">
+              <Input name="address" defaultValue={org.address ?? ""} placeholder="Rua Exemplo, 123 — Bairro" />
+            </Field>
             <Field label="Abre às (h)"><Input name="openHour" type="number" min={0} max={23} defaultValue={org.openHour} /></Field>
             <Field label="Fecha às (h)"><Input name="closeHour" type="number" min={1} max={24} defaultValue={org.closeHour} /></Field>
             <div className="sm:col-span-2">

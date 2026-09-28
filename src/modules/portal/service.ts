@@ -2,10 +2,11 @@
 // pessoal (sem cadastro/senha). Cancelar pelo link abre a vaga para recuperação.
 import { and, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import type { Db } from "@/db";
-import { appointments, barbers, customers, organizations, services } from "@/db/schema";
+import { appointments, barbers, customers, organizations, services, waitlistEntries } from "@/db/schema";
 import { cancelAppointment, DomainError, rescheduleAppointment } from "@/modules/appointments/service";
 import { emit } from "@/modules/events";
 import { parseDateKey, zonedTime } from "@/lib/time";
+import { addDefaultWaitlist } from "@/modules/waitlist/service";
 
 export async function getPortal(db: Db, token: string, now = new Date()) {
   const [row] = await db
@@ -36,7 +37,26 @@ export async function getPortal(db: Db, token: string, now = new Date()) {
     .where(and(eq(appointments.customerId, row.customer.id), lt(appointments.startsAt, now)))
     .orderBy(desc(appointments.startsAt))
     .limit(20);
-  return { ...row, upcoming, history };
+  const [onWaitlist] = await db
+    .select({ id: waitlistEntries.id })
+    .from(waitlistEntries)
+    .where(
+      and(
+        eq(waitlistEntries.customerId, row.customer.id),
+        eq(waitlistEntries.status, "active"),
+        gte(waitlistEntries.windowEnd, now),
+      ),
+    )
+    .limit(1);
+  return { ...row, upcoming, history, onWaitlist: Boolean(onWaitlist) };
+}
+
+/** Cliente pede para ser avisado se abrir qualquer horário nos próximos 7 dias. */
+export async function joinWaitlistFromPortal(db: Db, token: string, now = new Date()) {
+  const [customer] = await db.select().from(customers).where(and(eq(customers.portalToken, token), isNull(customers.deletedAt)));
+  if (!customer) return false;
+  await addDefaultWaitlist(db, customer.organizationId, { customerId: customer.id, barberId: null }, now);
+  return true;
 }
 
 /** Cancela um horário do próprio cliente. Retorna false se não for dele / já passou. */

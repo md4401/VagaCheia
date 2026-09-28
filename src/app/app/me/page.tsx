@@ -1,6 +1,6 @@
 // Visão do barbeiro: a própria agenda, o próximo atendimento, o resumo do dia
 // e os horários recuperados — e um jeito rápido de avisar uma vaga livre.
-import { and, asc, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { CheckCircle2, ChevronLeft, ChevronRight, Megaphone, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -10,7 +10,7 @@ import { Alert, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Selec
 import { db } from "@/db";
 import { appointments, barbers, campaigns, customers, openSlots, services } from "@/db/schema";
 import { firstName, formatMoney } from "@/lib/format";
-import { DAY_MS, dateKey, dayRange, formatDayLabel, formatLongDate, formatTime, parseDateKey, zonedParts, zonedTime } from "@/lib/time";
+import { DAY_MS, dateKey, dayRange, formatDayLabel, formatLongDate, formatTime, monthRange, parseDateKey, zonedParts, zonedTime } from "@/lib/time";
 import { requireUser } from "@/modules/auth/session";
 import { barberOpenSlotAction, barberOutcomeAction } from "./actions";
 
@@ -28,7 +28,8 @@ export default async function BarberHomePage({ searchParams }: PageProps<"/app/m
   const shift = (n: number) => dateKey(zonedTime(p.year, p.month, p.day + n, 12, 0, tz), tz);
   const { start, end } = dayRange(day, tz);
 
-  const [items, slots, serviceRows, recovered] = await Promise.all([
+  const month = monthRange(now, tz);
+  const [items, slots, serviceRows, recovered, [monthStats]] = await Promise.all([
     db
       .select({ appt: appointments, customer: customers.name, service: services.name })
       .from(appointments)
@@ -64,6 +65,17 @@ export default async function BarberHomePage({ searchParams }: PageProps<"/app/m
       )
       .orderBy(desc(appointments.createdAt))
       .limit(5),
+    db
+      .select({ cents: sql<number>`coalesce(sum(${appointments.priceCents}), 0)::int` })
+      .from(appointments)
+      .where(
+        and(
+          eq(appointments.barberId, barber.id),
+          eq(appointments.status, "completed"),
+          gte(appointments.startsAt, month.start),
+          lt(appointments.startsAt, month.end),
+        ),
+      ),
   ]);
 
   const active = items.filter((i) => i.appt.status !== "no_show");
@@ -178,6 +190,33 @@ export default async function BarberHomePage({ searchParams }: PageProps<"/app/m
               <div><p className="tabular text-2xl font-semibold">{formatMoney(revenue)}</p><p className="text-xs text-slate-500">Faturamento</p></div>
             </div>
           </Card>
+
+          {(barber.commissionPercent > 0 || barber.monthlyGoalCents) && (
+            <Card>
+              <CardHeader title="Comissão do mês" subtitle="Sobre atendimentos concluídos" />
+              <div className="p-5">
+                <p className="tabular text-2xl font-semibold text-green-700">
+                  {formatMoney(Math.round((monthStats.cents * barber.commissionPercent) / 100))}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {barber.commissionPercent}% de {formatMoney(monthStats.cents)} faturados
+                </p>
+                {barber.monthlyGoalCents !== null && barber.monthlyGoalCents > 0 && (
+                  <>
+                    <div className="mt-3 h-2 rounded-full bg-slate-100">
+                      <div
+                        className="h-2 rounded-full bg-slate-800"
+                        style={{ width: `${Math.min(100, (monthStats.cents / barber.monthlyGoalCents) * 100)}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Meta: {formatMoney(barber.monthlyGoalCents)} ({Math.round((monthStats.cents / barber.monthlyGoalCents) * 100)}%)
+                    </p>
+                  </>
+                )}
+              </div>
+            </Card>
+          )}
 
           {recovered.length > 0 && (
             <Card>

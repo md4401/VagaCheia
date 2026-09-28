@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { organizations } from "@/db/schema";
 import { str } from "@/lib/actions";
+import { normalizePhone } from "@/lib/format";
 import { cookies } from "next/headers";
 import { requireOwner } from "@/modules/auth/session";
 import { createApiKey, revokeApiKey } from "@/modules/integrations/api-keys";
@@ -22,6 +23,8 @@ const schema = z
     workDays: z.array(z.coerce.number().int().min(0).max(6)),
     whatsappPhoneNumberId: z.string().regex(/^\d*$/, "phone_number_id deve ter só números"),
     holdoutPercent: z.coerce.number().int().min(0).max(50),
+    contactPhone: z.string(),
+    address: z.string(),
   })
   .refine((v) => v.closeHour > v.openHour, "O fechamento precisa ser depois da abertura")
   .refine((v) => v.sendUntilHour > v.sendFromHour, "A janela de envio precisa terminar depois de começar");
@@ -37,6 +40,8 @@ export async function saveSettingsAction(form: FormData) {
     workDays: form.getAll("workDays"),
     whatsappPhoneNumberId: str(form, "whatsappPhoneNumberId"),
     holdoutPercent: str(form, "holdoutPercent") || "0",
+    contactPhone: str(form, "contactPhone"),
+    address: str(form, "address"),
   });
   if (!parsed.success) redirect(`/app/settings?error=${encodeURIComponent(parsed.error.issues[0].message)}`);
   const v = parsed.data;
@@ -46,7 +51,13 @@ export async function saveSettingsAction(form: FormData) {
   try {
     await db
       .update(organizations)
-      .set({ ...v, holdoutStartedAt, whatsappPhoneNumberId: v.whatsappPhoneNumberId || null })
+      .set({
+        ...v,
+        holdoutStartedAt,
+        whatsappPhoneNumberId: v.whatsappPhoneNumberId || null,
+        contactPhone: v.contactPhone ? (normalizePhone(v.contactPhone) ?? v.contactPhone) : null,
+        address: v.address || null,
+      })
       .where(eq(organizations.id, org.id));
   } catch {
     redirect("/app/settings?error=Esse número de WhatsApp já está ligado a outra barbearia");

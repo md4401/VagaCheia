@@ -33,6 +33,8 @@ export const organizations = pgTable("organizations", {
   holdoutPercent: smallint("holdout_percent").notNull().default(0),
   holdoutStartedAt: ts("holdout_started_at"),
   lastWeeklyReportAt: ts("last_weekly_report_at"),
+  contactPhone: text("contact_phone"),
+  address: text("address"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
