@@ -2,7 +2,9 @@
 import { CalendarPlus, Check, Clock, Scissors, User } from "lucide-react";
 import { notFound } from "next/navigation";
 import { SubmitButton } from "@/components/submit-button";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
+import { services } from "@/db/schema";
 import { firstName, formatMoney } from "@/lib/format";
 import { addMinutes, formatDayLabel, formatTime } from "@/lib/time";
 import { getOfferByToken, MIN_MINUTES_TO_BOOK } from "@/modules/bookings/claim";
@@ -15,11 +17,21 @@ export default async function OfferPage({ params, searchParams }: PageProps<"/r/
   const { status } = await searchParams;
   const data = await getOfferByToken(db, token);
   if (!data) notFound();
-  const { slot, barber, service, org, offer } = data;
+  const { slot, barber, service, org, offer, campaign } = data;
   const tz = org.timezone;
   const now = new Date();
   const day = formatDayLabel(slot.startsAt, tz, now);
   const time = `${formatTime(slot.startsAt, tz)} - ${formatTime(slot.endsAt, tz)}`;
+  const latestBookBy = addMinutes(slot.startsAt, -MIN_MINUTES_TO_BOOK);
+  const deadline = campaign.nextWaveAt && campaign.nextWaveAt.getTime() < latestBookBy.getTime() ? campaign.nextWaveAt : latestBookBy;
+  const minutesLeft = (deadline.getTime() - now.getTime()) / 60_000;
+
+  const addonOptions = await db
+    .select({ id: services.id, name: services.name, priceCents: services.priceCents })
+    .from(services)
+    .where(and(eq(services.organizationId, org.id), eq(services.active, true), ne(services.id, service.id)))
+    .orderBy(asc(services.name))
+    .limit(5);
 
   const booked = status === "ok" || offer.status === "accepted";
   const unavailable =
@@ -86,8 +98,27 @@ export default async function OfferPage({ params, searchParams }: PageProps<"/r/
             {details}
             <form action={confirmBookingAction} className="mt-6">
               <input type="hidden" name="token" value={token} />
+              {addonOptions.length > 0 && (
+                <label className="mb-4 block text-sm">
+                  <span className="mb-1 block text-slate-600">Quer aproveitar e adicionar algo? (opcional)</span>
+                  <select name="addonServiceId" defaultValue="" className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm">
+                    <option value="">Não, só {service.name.toLowerCase()}</option>
+                    {addonOptions.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name} (+{formatMoney(s.priceCents)})</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <SubmitButton size="lg" className="w-full" pendingText="Reservando…">Confirmar horário</SubmitButton>
             </form>
+            {minutesLeft > 0 && (
+              <p className="mt-3 text-center text-xs font-medium text-amber-700">
+                {minutesLeft < 60
+                  ? `Essa oferta vale por mais ${Math.max(1, Math.round(minutesLeft))} minutos`
+                  : `Confirme até ${formatTime(deadline, tz)}${formatDayLabel(deadline, tz, now) !== day ? ` de ${formatDayLabel(deadline, tz, now)}` : ""}`}
+                {" "}— depois ela pode passar para outro cliente.
+              </p>
+            )}
             <p className="mt-4 text-center text-xs text-slate-500">
               Sem cadastro e sem senha. Você recebe a confirmação no WhatsApp.
             </p>

@@ -33,9 +33,11 @@ test("barbeiro avisa vaga pelo WhatsApp e o sistema responde", async ({ page }) 
   await page.goto("/app/agenda");
   await page.getByRole("link", { name: "Próximo dia" }).click();
   await page.waitForURL(/date=/);
-  const leftovers = page.locator("li", { hasText: /^0[0-7]:\d{2}–/ }).getByRole("button", { name: "Fechar vaga" });
+  const leftovers = page.locator('button[data-testid="agenda-slot"]', { hasText: /^0[0-7]:\d{2} · Vaga/ });
+  const detail = page.getByTestId("agenda-detail");
   for (let n = await leftovers.count(); n > 0; n--) {
     await leftovers.first().click();
+    await detail.getByRole("button", { name: "Fechar vaga" }).click();
     await expect(leftovers).toHaveCount(n - 1);
   }
   // Madrugada de amanhã fica livre na agenda; se cair em cima de uma vaga de

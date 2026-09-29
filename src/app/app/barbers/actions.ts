@@ -11,6 +11,7 @@ import { str } from "@/lib/actions";
 import { normalizePhone } from "@/lib/format";
 import { hashPassword } from "@/modules/auth/password";
 import { requireOwner } from "@/modules/auth/session";
+import { logAudit } from "@/modules/audit/log";
 import { checkBarberLimit } from "@/modules/billing/service";
 import { sendEmail } from "@/modules/email";
 import { barberInviteEmail } from "@/modules/email/templates";
@@ -36,19 +37,38 @@ export async function updateBarberAction(form: FormData) {
   const phone = phoneOrNull(raw);
   if (!name) redirect("/app/barbers?error=Informe o nome");
   if (raw && !phone) redirect("/app/barbers?error=Telefone inválido");
+  const workDays = form.getAll("workDays").map(Number);
+  const openHour = str(form, "openHour");
+  const closeHour = str(form, "closeHour");
+  const commissionPercent = Math.max(0, Math.min(100, Number(str(form, "commissionPercent") || "0")));
+  const monthlyGoal = str(form, "monthlyGoalCents");
+  const photoUrl = str(form, "photoUrl");
+  const locationId = str(form, "locationId");
   try {
     await db
       .update(barbers)
-      .set({ name, phone })
+      .set({
+        name,
+        phone,
+        // Checkbox "usa o expediente da barbearia" marcado (ou nenhum dia selecionado) = null (herda).
+        workDays: str(form, "customHours") === "on" && workDays.length > 0 ? workDays : null,
+        openHour: str(form, "customHours") === "on" && openHour ? Number(openHour) : null,
+        closeHour: str(form, "customHours") === "on" && closeHour ? Number(closeHour) : null,
+        commissionPercent,
+        monthlyGoalCents: monthlyGoal ? Math.round(Number(monthlyGoal) * 100) : null,
+        photoUrl: photoUrl || null,
+        locationId: locationId || null,
+      })
       .where(and(eq(barbers.id, str(form, "id")), eq(barbers.organizationId, org.id)));
   } catch {
     redirect("/app/barbers?error=Esse telefone já está em outro barbeiro");
   }
   revalidatePath("/app/barbers");
+  revalidatePath("/app/agenda");
 }
 
 export async function toggleBarberAction(form: FormData) {
-  const { org } = await requireOwner();
+  const { org, user } = await requireOwner();
   const id = str(form, "id");
   const [barber] = await db.select().from(barbers).where(and(eq(barbers.id, id), eq(barbers.organizationId, org.id)));
   if (!barber) return;
@@ -57,6 +77,9 @@ export async function toggleBarberAction(form: FormData) {
     if (limit) redirect(`/app/barbers?error=${encodeURIComponent(limit)}`);
   }
   await db.update(barbers).set({ active: not(barbers.active) }).where(eq(barbers.id, id));
+  if (barber.active) {
+    await logAudit(db, { organizationId: org.id, userId: user.id, action: "barber.deactivated", entityType: "barber", entityId: id, metadata: { name: barber.name } });
+  }
   revalidatePath("/app/barbers");
 }
 

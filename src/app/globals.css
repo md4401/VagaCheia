@@ -3,9 +3,22 @@
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --color-brand: #0f172a;
+  --color-accent: #4338ca;
+  --color-accent-soft: #eef2ff;
   --color-recovered: #16a34a;
-  --color-recovered-soft: #dcfce7;
+
+  /* Paleta só da landing page (src/app/page.tsx e src/components/landing/*):
+     branco, azul e vermelho do poste de barbearia 💈 — mais o verde do
+     WhatsApp (funcional, é o canal real, não faz parte da paleta decorativa). */
+  --font-display: var(--font-fraunces), ui-serif, serif;
+  --font-data: var(--font-space-mono), ui-monospace, monospace;
+  --color-ink: #0d1526;
+  --color-ink-soft: #16213b;
+  --color-paper: #fafafa;
+  --color-blue: #1d4ed8;
+  --color-barber-red: #c1272d;
+  --color-whats-green: #25d366;
+  --color-landing-text: #1c2333;
 }
 
 body {
@@ -16,4 +29,82 @@ body {
 /* Números alinhados em tabelas e métricas */
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar discreta (tabelas, drawers, nav) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+/* Listra do poste de barbearia — motivo assinatura da landing page. */
+@keyframes barber-pole-scroll {
+  from { background-position: 0 0; }
+  to { background-position: 0 -80px; }
+}
+.barber-pole {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-barber-red) 0 14px,
+    #ffffff 14px 28px,
+    var(--color-blue) 28px 42px,
+    #ffffff 42px 56px
+  );
+  background-size: 100% 80px;
+  animation: barber-pole-scroll 6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .barber-pole {
+    animation: none;
+  }
+}
+
+/* Cabelo caindo de verdade pela landing page (src/components/landing/hair-field.tsx):
+   chuva contínua de fiapos, presa à janela (position: fixed) — cai o tempo
+   todo enquanto rola a página, até o rodapé entrar na tela, quando some (o
+   cabelo "pousou" no monte que a vassoura varre em hair-sweep.tsx). */
+@keyframes hair-rain-fall {
+  from { transform: translateY(-15vh) rotate(var(--hair-rotate, 0deg)); }
+  to { transform: translateY(115vh) rotate(calc(var(--hair-rotate, 0deg) + 30deg)); }
+}
+.hair-rain {
+  animation: hair-rain-fall var(--hair-duration, 9s) linear var(--hair-delay, 0s) infinite;
+  opacity: var(--hair-opacity, 0.55);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hair-rain {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* Fiapo que "salta" perto do cursor ao rolar a página (cursor-fx.tsx, só desktop). */
+@keyframes hair-snip {
+  from { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 0.85; }
+  to { transform: translate(var(--snip-x, 12px), 26px) rotate(var(--snip-rotate, 25deg)) scale(0.6); opacity: 0; }
+}
+.hair-snip {
+  animation: hair-snip 0.9s ease-in forwards;
+}
+
+/* Impressão: some com navegação, deixa só o conteúdo (ex.: agenda do dia). */
+@media print {
+  header,
+  aside {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
 }

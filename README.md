@@ -39,6 +39,22 @@ recuperada, separando o que é **receita nova** do que é só **antecipação**.
 | **LGPD** | Exportar os dados de um cliente (JSON) e excluir os dados pessoais (anonimização que preserva o histórico de receita); exportação da base de clientes em CSV. |
 | **Segurança** | Limite de tentativas no login, cadastro e recuperação de senha (guardado no Postgres); recuperação de senha por e-mail com link de 1 hora; limite de tamanho nas APIs; ofertas com falha de envio marcadas como "Falha no envio" (não contam para cooldown, a próxima onda compensa). |
 | **Usabilidade** | Botões desabilitam durante o envio (sem clique duplo), confirmação antes de ações destrutivas, checklist de implantação no dashboard, menu de conta/sair no celular. |
+| **Fechamento diário e sinal de risco** | Resumo do dia por e-mail (opt-in) e alerta para o dono quando a conta fica muito tempo sem uso — por e-mail, já que não há WhatsApp cadastrado do dono nem infraestrutura de push do lado do servidor pra ele. |
+| **Avaliação pós-atendimento** | Pedido real de nota 1–5 por WhatsApp quando o atendimento é concluído; média real por barbeiro em Relatórios. |
+| **Sino de notificações** | `/app/notifications`: vaga preenchida, cancelamento do cliente e opt-out, filtrado por barbeiro quando quem está vendo é um barbeiro. |
+| **Push do navegador** | Notificação de verdade (fora da aba) quando a chave VAPID está configurada — ver "Push do navegador" abaixo. Sem chave, some o botão e só fica o sino. |
+| **Pacote de cortes** | Controle de saldo (manual) e cobrança recorrente real via Mercado Pago (opcional) — ver "Cobrança recorrente do cliente". |
+| **Atendimento com adicional** | Upsell na oferta ("adicionar barba?") e no agendamento manual, sem precisar cadastrar um serviço combinado novo. |
+| **Multi-unidade** | Barbearias com mais de um endereço cadastram unidades em Configurações; barbeiros/serviços por unidade; Barbeiros, Serviços e Agenda ganham um filtro de unidade quando há mais de uma. |
+| **Benchmark entre barbearias** | Sua taxa de recuperação comparada à média (agregada, nunca por-barbearia) das outras contas do VagaCheia — ver a regra de isolamento em `CLAUDE.md`. |
+| **Feed de calendário** | Assinatura iCal somente-leitura da agenda de cada barbeiro (Google/Apple Calendar). |
+| **Horário de pico** | Preço alternativo por serviço numa faixa de horário configurável. |
+| **Verificação de e-mail** | E-mail de confirmação no cadastro (link de 24h); banner discreto no painel para quem ainda não confirmou, com reenvio. |
+| **Aviso de trial acabando** | E-mail automático quando faltam ≤3 dias para o teste grátis acabar, para quem não voltou a abrir o painel. |
+| **Paginação em Clientes** | Lista de clientes pagina de verdade no banco (50 por página), inclusive com o filtro "Sumidos". |
+| **Log de auditoria** | `/app/audit` (só dono) registra quem fez o quê em ações sensíveis: preço de serviço, exclusão de dados de cliente, cancelamento de assinatura, desativação de barbeiro, fechamento em lote de campanhas. |
+| **PWA instalável** | `manifest.json` + ícones: dá para "Adicionar à tela de início" no celular. |
+| **Alerta de integração quebrada** | Se as últimas tentativas de envio por WhatsApp falharam todas, um banner avisa o dono no painel. |
 
 ## Rodando localmente
 
@@ -107,6 +123,12 @@ src/
     ├── inbound/              # respostas do cliente + parser do webhook
     ├── messaging/            # provedores (dev, WhatsApp Cloud API) e textos
     ├── revenue/metrics.ts    # números do dashboard
+    ├── notifications/        # sino em /app/notifications (lê events, sem tabela própria)
+    ├── packages/             # pacote de cortes: controle de saldo (service.ts) + cobrança recorrente (billing.ts)
+    ├── benchmark/            # única exceção à regra de isolamento por organization_id
+    ├── locations/            # multi-unidade (opcional, nullable em barbers/services)
+    ├── push/                 # notificações push do navegador (VAPID, opcional)
+    ├── audit/log.ts          # log de ações sensíveis (best-effort, nunca lança)
     ├── waitlist/ customers/ auth/ events.ts tick.ts
 db/migrations/                # SQL: fonte da verdade do schema
 ```
@@ -179,6 +201,34 @@ Embedded Signup como Tech Provider para o onboarding.
 
 Sem `MP_ACCESS_TOKEN`, "Assinar" ativa o plano direto (modo dev). Os preços ficam em
 `src/modules/billing/plans.ts`.
+
+## Cobrança recorrente do cliente
+
+Reaproveita a mesma integração do Mercado Pago acima, mas por cliente: em **Ficha do
+cliente → Cobrança automática**, informe cortes/mês, preço e o e-mail do cliente para criar
+uma assinatura recorrente ligada àquele cliente (webhook e modo dev iguais aos da
+assinatura da barbearia). A cada renovação aprovada, um novo pacote de cortes é creditado
+automaticamente. Sem `MP_ACCESS_TOKEN`, a assinatura é ativada direto e já credita o
+primeiro pacote, sem cobrança real — útil para testar o controle de saldo sem depender do
+gateway. Vender o pacote avulso com cobrança manual (dinheiro, maquininha) em **Pacote de
+cortes** continua funcionando do mesmo jeito de sempre, sem passar pelo Mercado Pago.
+
+## Push do navegador
+
+1. Gere um par de chaves VAPID (`npx web-push generate-vapid-keys`).
+2. Defina `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` (`mailto:seu@email.com`).
+3. Em **Minha conta**, o botão "Ativar notificações no navegador" aparece assim que a chave pública estiver configurada. Cada aparelho que ativa gera sua própria assinatura — a mesma pessoa pode ativar no celular e no computador.
+4. Hoje só a vaga preenchida (para o barbeiro dono da vaga) dispara push; o sino em `/app/notifications` cobre o resto e não depende de chave nenhuma.
+
+Sem as chaves, o botão não aparece e nada quebra — é puramente aditivo ao sino.
+
+## Multi-unidade
+
+Em **Configurações → Unidades**, cadastre mais de um endereço para a barbearia. A partir
+da segunda unidade, **Barbeiros** e **Serviços** ganham um campo de unidade (em branco =
+vale para todas) e um filtro no topo da lista, e a **Agenda** ganha o mesmo filtro (a
+unidade do atendimento é sempre a do barbeiro). Com uma unidade só (o caso comum), nada
+disso aparece — a experiência é idêntica à atual.
 
 ## API de integração
 

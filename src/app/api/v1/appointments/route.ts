@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { readBodyLimited, tooLarge } from "@/lib/http";
 import { authenticateApiKey } from "@/modules/integrations/api-keys";
 import { externalAppointmentSchema, syncAppointment } from "@/modules/integrations/sync";
+import { hitRateLimit, retryMessage } from "@/modules/security/rate-limit";
 
 const bodySchema = z.union([
   z.object({ appointments: z.array(externalAppointmentSchema).min(1).max(500) }),
@@ -15,6 +16,9 @@ const bodySchema = z.union([
 export async function POST(req: Request) {
   const organizationId = await authenticateApiKey(db, req.headers.get("authorization"));
   if (!organizationId) return Response.json({ error: "chave de API inválida" }, { status: 401 });
+  // 120 chamadas/min por chave: folgado para sincronização normal, mas barra abuso de uma chave vazada.
+  const limit = await hitRateLimit(db, `apikey:${organizationId}`, 120, 60);
+  if (!limit.allowed) return Response.json({ error: retryMessage(limit.retryAfterSec) }, { status: 429 });
   // ~500 atendimentos cabem folgados em 1 MB.
   const raw = await readBodyLimited(req, 1_000_000);
   if (raw === null) return tooLarge();

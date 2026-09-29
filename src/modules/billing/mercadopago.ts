@@ -37,10 +37,56 @@ export async function createPreapproval(input: { organizationId: string; plan: P
   });
 }
 
+/**
+ * Mesmo endpoint, agora para a assinatura de um pacote de cortes de um
+ * cliente final (não da barbearia). external_reference usa o prefixo
+ * "pkg:" para o webhook distinguir das assinaturas de plano.
+ */
+export async function createCustomerPackagePreapproval(input: {
+  subscriptionId: string;
+  payerEmail: string;
+  shopName: string;
+  totalCuts: number;
+  priceCents: number;
+}) {
+  const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  return mp<{ id: string; init_point: string }>("/preapproval", {
+    method: "POST",
+    body: JSON.stringify({
+      reason: `${input.shopName} — pacote de ${input.totalCuts} cortes`,
+      external_reference: `pkg:${input.subscriptionId}`,
+      payer_email: input.payerEmail,
+      back_url: `${appUrl}/app/billing?return=1`,
+      status: "pending",
+      auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: input.priceCents / 100, currency_id: "BRL" },
+    }),
+  });
+}
+
+export function parsePackageExternalReference(ref: string | undefined) {
+  if (!ref?.startsWith("pkg:")) return null;
+  const subscriptionId = ref.slice(4);
+  return subscriptionId || null;
+}
+
 export type Preapproval = { id: string; status: string; external_reference?: string; next_payment_date?: string };
 
 export function getPreapproval(id: string) {
   return mp<Preapproval>(`/preapproval/${encodeURIComponent(id)}`);
+}
+
+export type Payment = { id: number; status: string; status_detail?: string; transaction_amount: number; date_approved?: string; date_created: string };
+
+/**
+ * Histórico de cobranças da assinatura (pagamentos recorrentes gerados pelo
+ * preapproval carregam o mesmo external_reference). Não crítico: quem chama
+ * deve tratar falhas sem quebrar a página de faturamento.
+ */
+export async function listPayments(externalReference: string) {
+  const res = await mp<{ results: Payment[] }>(
+    `/v1/payments/search?sort=date_created&criteria=desc&external_reference=${encodeURIComponent(externalReference)}`,
+  );
+  return res.results ?? [];
 }
 
 export function cancelPreapproval(id: string) {

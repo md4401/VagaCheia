@@ -14,6 +14,8 @@ import { barberSlotFilledMessage, bookingConfirmedMessage, slotTakenMessage } fr
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { portalUrl } from "@/lib/urls";
 import { getSlotContext } from "@/modules/slots";
+import { notifyBarberSlotFilled } from "@/modules/push/service";
+import { extendEndsAt, extendPrice, resolveAddon } from "@/modules/appointments/addon";
 
 /** Não aceita reserva em cima da hora (o cliente precisa conseguir chegar). */
 export const MIN_MINUTES_TO_BOOK = 10;
@@ -49,7 +51,7 @@ export async function markOfferClicked(db: Db, token: string, now = new Date()) 
   if (offer) await emit(db, offer.organizationId, "offer.clicked", { offerId: offer.id, campaignId: offer.campaignId });
 }
 
-export async function claimOffer(db: Db, token: string, now = new Date()): Promise<ClaimResult> {
+export async function claimOffer(db: Db, token: string, now = new Date(), addonServiceId?: string | null): Promise<ClaimResult> {
   const result = await db.transaction(async (tx): Promise<ClaimResult> => {
     // Ordem de locks fixa em todo o sistema: campanha → vaga → ofertas.
     // (Cliques simultâneos travando ofertas antes da vaga causavam deadlock.)
@@ -72,6 +74,7 @@ export async function claimOffer(db: Db, token: string, now = new Date()): Promi
       return { ok: false, reason: "expired" };
     }
 
+    const addon = await resolveAddon(tx, offer.organizationId, addonServiceId);
     let appointmentId: string;
     try {
       // Savepoint: se a constraint disparar, a transação externa continua utilizável.
@@ -84,10 +87,13 @@ export async function claimOffer(db: Db, token: string, now = new Date()): Promi
             customerId: offer.customerId,
             serviceId: slot.serviceId,
             startsAt: slot.startsAt,
-            endsAt: slot.endsAt,
+            endsAt: extendEndsAt(slot.endsAt, addon),
             status: "confirmed",
             confirmedAt: now,
-            priceCents: slot.priceCents,
+            priceCents: extendPrice(slot.priceCents, addon),
+            addonServiceId: addon?.addonServiceId ?? null,
+            addonPriceCents: addon?.addonPriceCents ?? null,
+            addonDurationMin: addon?.addonDurationMin ?? null,
             source: offer.fromWaitlist ? "waitlist" : "recovery",
             campaignId: campaign.id,
             recoveryKind: offer.recoveryKind,
@@ -182,6 +188,14 @@ async function notifyClaimResult(db: Db, token: string, result: ClaimResult) {
         }),
         fromPhoneNumberId: data.org.whatsappPhoneNumberId,
       },
+    });
+  }
+  if (result.ok) {
+    // Push é um canal independente do WhatsApp: vale mesmo sem telefone cadastrado.
+    await notifyBarberSlotFilled(db, data.org.id, data.barber.id, {
+      title: "Vaga preenchida!",
+      body: `${data.customer.name} reservou ${data.service.name} às ${formatTime(data.slot.startsAt, data.org.timezone)}`,
+      url: "/app/notifications",
     });
   }
 }

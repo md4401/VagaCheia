@@ -1,0 +1,14 @@
+{
+  "name": "VagaCheia",
+  "short_name": "VagaCheia",
+  "description": "WhatsApp que enche a agenda da sua barbearia.",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#0d1526",
+  "theme_color": "#0d1526",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -47,6 +47,16 @@ export function buildWhatsAppPayload(message: OutboundMessage) {
   return { ...base, type: "text", text: { body: message.body, preview_url: true } };
 }
 
+/** Confere se o phone_number_id existe e pertence ao token configurado (WHATSAPP_TOKEN). */
+export async function testWhatsAppConnection(phoneNumberId: string) {
+  const response = await fetch(`${GRAPH_URL}/${phoneNumberId}?fields=display_phone_number,verified_name`, {
+    headers: { Authorization: `Bearer ${env("WHATSAPP_TOKEN")}` },
+  });
+  const json = (await response.json().catch(() => ({}))) as { display_phone_number?: string; verified_name?: string; error?: { message?: string } };
+  if (!response.ok) throw new Error(json.error?.message ?? `Erro ${response.status}`);
+  return { displayPhoneNumber: json.display_phone_number ?? "?", verifiedName: json.verified_name ?? "?" };
+}
+
 export const whatsappProvider: MessagingProvider = {
   name: "whatsapp",
   async send(message) {

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { CampaignStatus, OfferStatus, RecoveryKindBadge } from "@/components/status";
+import { SubmitButton } from "@/components/submit-button";
 import { Badge, Card, CardHeader, Empty, PageHeader, Table, Td, Th } from "@/components/ui";
 import { db } from "@/db";
 import { campaigns, customers, events, offers } from "@/db/schema";
@@ -9,6 +10,7 @@ import { formatDayLabel, formatTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 import { COMPONENT_LABELS, type ScoreComponent } from "@/modules/ranking/score";
 import { getSlotContext } from "@/modules/slots";
+import { reopenCampaignAction } from "../actions";
 
 const EVENT_LABELS: Record<string, string> = {
   "slot.opened": "Vaga aberta",
@@ -52,13 +54,47 @@ export default async function CampaignPage({ params }: PageProps<"/app/campaigns
     )
     .orderBy(asc(events.id));
 
+  const funnel = {
+    sent: offerRows.length,
+    clicked: offerRows.filter((o) => o.offer.clickedAt || o.offer.status === "accepted").length,
+    accepted: offerRows.filter((o) => o.offer.status === "accepted").length,
+  };
+  const canReopen = campaign.status === "exhausted" && ctx.slot.status === "open";
+
   return (
     <>
       <PageHeader
         title={`${formatTime(ctx.slot.startsAt, tz)} · ${ctx.service.name} com ${ctx.barber.name}`}
         description={`${formatDayLabel(ctx.slot.startsAt, tz)} · ${formatMoney(ctx.slot.priceCents)} · ${ctx.slot.origin === "cancellation" ? "vaga de cancelamento" : "vaga aberta manualmente"}`}
-        action={<CampaignStatus status={campaign.status} />}
+        action={
+          <div className="flex items-center gap-3">
+            <CampaignStatus status={campaign.status} />
+            {canReopen && (
+              <form action={reopenCampaignAction}>
+                <input type="hidden" name="id" value={campaign.id} />
+                <SubmitButton size="sm" variant="secondary" pendingText="Reabrindo…">Reabrir campanha</SubmitButton>
+              </form>
+            )}
+          </div>
+        }
       />
+      {funnel.sent > 0 && (
+        <Card className="mb-6 p-5">
+          <p className="mb-3 text-sm font-medium text-slate-900">Funil desta campanha</p>
+          <div className="grid grid-cols-3 gap-4 text-center text-sm">
+            {[
+              { label: "Avisados", value: funnel.sent },
+              { label: "Abriram", value: funnel.clicked },
+              { label: "Reservaram", value: funnel.accepted },
+            ].map((s) => (
+              <div key={s.label}>
+                <p className="tabular text-2xl font-semibold">{s.value}</p>
+                <p className="text-xs text-slate-500">{s.label}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader title="Candidatos" subtitle="Ordem de envio e por que cada cliente foi escolhido" />

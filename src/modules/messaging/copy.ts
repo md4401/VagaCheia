@@ -81,6 +81,36 @@ export function waitlistJoinedMessage(to: string): OutboundMessage {
   return { to, body: "Combinado! Você tem prioridade na próxima vaga. 👊", buttons: [] };
 }
 
+/** Cliente sumido, sem vaga específica: convite manual para voltar a marcar horário. */
+export function reactivationMessage(to: string, info: { customerName: string; shopName: string; portalLink: string }): OutboundMessage {
+  return {
+    to,
+    body:
+      `Oi, ${firstName(info.customerName)}! Faz um tempo que você não passa aqui na ${info.shopName} — ` +
+      `sentimos sua falta. Se quiser marcar um horário ou ficar de prioridade pra próxima vaga, é só entrar aqui: ${info.portalLink}`,
+    buttons: [],
+  };
+}
+
+/** Enviada depois que o atendimento é marcado como concluído. Resposta livre: "1" a "5". */
+export function reviewRequestMessage(to: string, info: { customerName: string; barberName: string }): OutboundMessage {
+  return {
+    to,
+    body:
+      `Oi, ${firstName(info.customerName)}! Como foi seu atendimento com ${firstName(info.barberName)} hoje? ` +
+      `Responde com uma nota de 1 a 5 (1 = ruim, 5 = ótimo).`,
+    buttons: [],
+  };
+}
+
+export function reviewThanksMessage(to: string, rating: number): OutboundMessage {
+  return {
+    to,
+    body: rating >= 4 ? "Que bom! Obrigado pela nota 🙏" : "Obrigado pelo retorno — vamos usar isso para melhorar.",
+    buttons: [],
+  };
+}
+
 export function passAckMessage(to: string): OutboundMessage {
   return { to, body: "Sem problemas! Fica para a próxima. 👍", buttons: [] };
 }

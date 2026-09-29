@@ -7,9 +7,11 @@ import {
   mapPreapprovalStatus,
   mercadoPagoEnabled,
   parseExternalReference,
+  parsePackageExternalReference,
   verifyMercadoPagoSignature,
 } from "@/modules/billing/mercadopago";
 import { updateSubscription } from "@/modules/billing/service";
+import { applyPackagePayment } from "@/modules/packages/billing";
 
 export async function POST(req: Request) {
   if (!mercadoPagoEnabled()) return new Response("disabled", { status: 404 });
@@ -41,6 +43,13 @@ export async function POST(req: Request) {
   if (type !== "subscription_preapproval") return Response.json({ ignored: true });
 
   const pre = await getPreapproval(dataId);
+
+  const packageSubscriptionId = parsePackageExternalReference(pre.external_reference);
+  if (packageSubscriptionId) {
+    await applyPackagePayment(db, packageSubscriptionId, mapPreapprovalStatus(pre.status), pre.next_payment_date ?? null);
+    return Response.json({ ok: true });
+  }
+
   const ref = parseExternalReference(pre.external_reference);
   if (!ref) return Response.json({ ignored: true });
   await updateSubscription(db, ref.organizationId, {

@@ -1,12 +1,13 @@
-import { Scissors } from "lucide-react";
+import { MapPin, Phone, Scissors } from "lucide-react";
 import { notFound } from "next/navigation";
 import { SubmitButton, SubmitLink } from "@/components/submit-button";
 import { Alert, Badge, type BadgeTone } from "@/components/ui";
 import { db } from "@/db";
-import { firstName, formatMoney } from "@/lib/format";
+import { firstName, formatMoney, formatPhone } from "@/lib/format";
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { getPortal } from "@/modules/portal/service";
-import { portalCancelAction, portalConsentAction } from "./actions";
+import { portalCancelAction, portalConsentAction, portalJoinWaitlistAction, portalRescheduleAction } from "./actions";
+import { dateKey } from "@/lib/time";
 
 export const metadata = { title: "Meus horários", robots: { index: false } };
 
@@ -25,7 +26,7 @@ export default async function PortalPage({ params, searchParams }: PageProps<"/c
   const now = new Date();
   const data = await getPortal(db, token, now);
   if (!data) notFound();
-  const { customer, org, upcoming, history } = data;
+  const { customer, org, upcoming, history, onWaitlist, activePackage } = data;
   const tz = org.timezone;
   const list = tab === "proximos" ? upcoming : history;
 
@@ -38,9 +39,32 @@ export default async function PortalPage({ params, searchParams }: PageProps<"/c
 
         <div className="mb-4 space-y-2">
           {sp.cancelled && <Alert tone="green">Horário cancelado. Obrigado por avisar!</Alert>}
-          {sp.error && <Alert>Não foi possível cancelar esse horário. Fale com a barbearia.</Alert>}
+          {sp.rescheduled && <Alert tone="green">Horário remarcado!</Alert>}
+          {typeof sp.error === "string" && sp.error !== "1" && <Alert>{sp.error}</Alert>}
+          {sp.error === "1" && <Alert>Não foi possível concluir. Fale com a barbearia.</Alert>}
           {sp.consent && <Alert tone="green">Preferência de avisos atualizada.</Alert>}
+          {sp.waitlisted && <Alert tone="green">Combinado! Você tem prioridade se abrir uma vaga nos próximos 7 dias.</Alert>}
         </div>
+
+        {activePackage && (
+          <div className="mb-5 rounded-xl border border-slate-200 p-4 text-sm">
+            <p className="font-semibold text-slate-900">
+              {activePackage.totalCuts - activePackage.usedCuts} de {activePackage.totalCuts} cortes restantes
+            </p>
+            {activePackage.expiresAt && (
+              <p className="mt-0.5 text-xs text-slate-500">Vale até {formatDayLabel(activePackage.expiresAt, tz, now)}</p>
+            )}
+          </div>
+        )}
+
+        {(org.contactPhone || org.address) && (
+          <div className="mb-5 space-y-1.5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+            {org.contactPhone && (
+              <p className="flex items-center gap-2"><Phone className="size-4 shrink-0 text-slate-400" /> {formatPhone(org.contactPhone)}</p>
+            )}
+            {org.address && <p className="flex items-center gap-2"><MapPin className="size-4 shrink-0 text-slate-400" /> {org.address}</p>}
+          </div>
+        )}
 
         <nav className="mb-4 grid grid-cols-2 border-b border-slate-200 text-center text-sm" aria-label="Horários">
           {[
@@ -79,17 +103,29 @@ export default async function PortalPage({ params, searchParams }: PageProps<"/c
                     <Badge tone={tone}>{label}</Badge>
                   </div>
                   {tab === "proximos" && (
-                    <form action={portalCancelAction} className="mt-3 border-t border-slate-100 pt-3">
-                      <input type="hidden" name="token" value={token} />
-                      <input type="hidden" name="id" value={appt.id} />
-                      <SubmitLink
-                        className="text-sm font-medium text-red-600"
-                        confirm="Cancelar este horário? A vaga será oferecida para outro cliente."
-                        pendingText="Cancelando…"
-                      >
-                        Não vou conseguir ir — cancelar
-                      </SubmitLink>
-                    </form>
+                    <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                      <details>
+                        <summary className="cursor-pointer text-sm font-medium text-slate-700">Remarcar</summary>
+                        <form action={portalRescheduleAction} className="mt-2 grid grid-cols-2 gap-2">
+                          <input type="hidden" name="token" value={token} />
+                          <input type="hidden" name="id" value={appt.id} />
+                          <input type="date" name="date" required defaultValue={dateKey(appt.startsAt, tz)} className="col-span-2 h-9 rounded-lg border border-slate-200 px-3 text-sm" />
+                          <input type="time" name="time" step={900} required defaultValue={formatTime(appt.startsAt, tz)} className="h-9 rounded-lg border border-slate-200 px-3 text-sm" />
+                          <SubmitButton size="sm" variant="secondary" pendingText="Remarcando…">Confirmar</SubmitButton>
+                        </form>
+                      </details>
+                      <form action={portalCancelAction}>
+                        <input type="hidden" name="token" value={token} />
+                        <input type="hidden" name="id" value={appt.id} />
+                        <SubmitLink
+                          className="text-sm font-medium text-red-600"
+                          confirm="Cancelar este horário? A vaga será oferecida para outro cliente."
+                          pendingText="Cancelando…"
+                        >
+                          Não vou conseguir ir — cancelar
+                        </SubmitLink>
+                      </form>
+                    </div>
                   )}
                 </li>
               );
@@ -97,7 +133,17 @@ export default async function PortalPage({ params, searchParams }: PageProps<"/c
           </ul>
         )}
 
-        <form action={portalConsentAction} className="mt-10 rounded-xl bg-slate-50 p-4 text-sm">
+        {!onWaitlist && (
+          <form action={portalJoinWaitlistAction} className="mt-10 rounded-xl border border-slate-200 p-4 text-sm">
+            <input type="hidden" name="token" value={token} />
+            <p className="mb-3 text-slate-600">Quer ser avisado se abrir um horário antes do previsto?</p>
+            <SubmitButton size="sm" variant="secondary" pendingText="Entrando…">
+              Entrar na lista de espera
+            </SubmitButton>
+          </form>
+        )}
+
+        <form action={portalConsentAction} className="mt-4 rounded-xl bg-slate-50 p-4 text-sm">
           <input type="hidden" name="token" value={token} />
           <input type="hidden" name="value" value={customer.optedIn ? "off" : "on"} />
           <p className="mb-3 text-slate-600">

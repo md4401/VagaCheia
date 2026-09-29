@@ -9,7 +9,7 @@ import { addDefaultWaitlist } from "@/modules/waitlist/service";
 export async function confirmBookingAction(form: FormData) {
   const token = str(form, "token");
   await markOfferClicked(db, token);
-  const result = await claimOffer(db, token);
+  const result = await claimOffer(db, token, new Date(), str(form, "addonServiceId") || null);
   redirect(`/r/${token}?status=${result.ok ? "ok" : result.reason}`);
 }
 

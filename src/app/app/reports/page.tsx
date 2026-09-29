@@ -7,9 +7,13 @@ import { formatMoney, percent } from "@/lib/format";
 import { monthRange } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 import { holdoutReport, MIN_EXPERIMENT_DAYS } from "@/modules/experiments/holdout";
+import { networkRecoveryRate } from "@/modules/benchmark/service";
 import { formatDayLabel } from "@/lib/time";
 
 type Row = Record<string, string | number | null>;
+
+const WEEKDAY_LABELS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const BLOCK_LABELS: Record<number, string> = { 1: "0h–6h", 2: "6h–12h", 3: "12h–18h", 4: "18h–24h" };
 
 export default async function ReportsPage() {
   const { org } = await requireOwner();
@@ -17,16 +21,24 @@ export default async function ReportsPage() {
   const month = monthRange(now, org.timezone);
   const range = sql`${month.start.toISOString()}::timestamptz AND ${month.end.toISOString()}::timestamptz`;
 
-  const [holdout, byBarber, byOrigin, byWave] = await Promise.all([
+  const [holdout, ownRecovery, network, byBarber, byOrigin, byWave, byDayHour] = await Promise.all([
     holdoutReport(db, org, now),
     db.execute(sql`
-      SELECT b.name,
+      SELECT count(*) FILTER (WHERE status = 'filled')::int AS filled,
+             count(*) FILTER (WHERE status IN ('filled', 'expired'))::int AS total
+      FROM open_slots WHERE organization_id = ${org.id} AND created_at BETWEEN ${range}
+    `) as unknown as Promise<{ filled: number; total: number }[]>,
+    networkRecoveryRate(db, month.start, month.end),
+    db.execute(sql`
+      SELECT b.name, b.commission_percent, b.monthly_goal_cents,
              count(*) FILTER (WHERE s.status = 'filled')::int AS filled,
              count(*) FILTER (WHERE s.status = 'expired')::int AS lost,
-             coalesce(sum(s.price_cents) FILTER (WHERE s.status = 'filled'), 0)::int AS cents
+             coalesce(sum(s.price_cents) FILTER (WHERE s.status = 'filled'), 0)::int AS cents,
+             (SELECT round(avg(rv.rating), 1) FROM reviews rv WHERE rv.barber_id = b.id AND rv.submitted_at IS NOT NULL AND rv.requested_at BETWEEN ${range}) AS avg_rating,
+             (SELECT count(*) FROM reviews rv WHERE rv.barber_id = b.id AND rv.submitted_at IS NOT NULL AND rv.requested_at BETWEEN ${range})::int AS review_count
       FROM open_slots s JOIN barbers b ON b.id = s.barber_id
       WHERE s.organization_id = ${org.id} AND s.created_at BETWEEN ${range}
-      GROUP BY b.name ORDER BY cents DESC`) as unknown as Promise<Row[]>,
+      GROUP BY b.id, b.name, b.commission_percent, b.monthly_goal_cents ORDER BY cents DESC`) as unknown as Promise<Row[]>,
     db.execute(sql`
       SELECT CASE
                WHEN s.origin = 'manual' THEN 'Vaga aberta manualmente'
@@ -42,11 +54,27 @@ export default async function ReportsPage() {
       SELECT wave, count(*)::int AS sent, count(*) FILTER (WHERE status = 'accepted')::int AS accepted
       FROM offers WHERE organization_id = ${org.id} AND sent_at BETWEEN ${range}
       GROUP BY wave ORDER BY wave`) as unknown as Promise<Row[]>,
+    db.execute(sql`
+      SELECT extract(dow FROM s.starts_at AT TIME ZONE ${org.timezone})::int AS dow,
+             width_bucket(extract(hour FROM s.starts_at AT TIME ZONE ${org.timezone}), 0, 24, 4) AS block,
+             count(*)::int AS slots,
+             count(*) FILTER (WHERE s.status = 'filled')::int AS filled
+      FROM open_slots s
+      WHERE s.organization_id = ${org.id} AND s.created_at BETWEEN ${range}
+      GROUP BY 1, 2 HAVING count(*) >= 3 ORDER BY (count(*) FILTER (WHERE s.status = 'filled'))::numeric / count(*) DESC LIMIT 3`) as unknown as Promise<Row[]>,
   ]);
 
   return (
     <>
-      <PageHeader title="Relatórios" description="Mês atual. O grupo de controle é medido desde que foi ligado." />
+      <PageHeader
+        title="Relatórios"
+        description="Mês atual. O grupo de controle é medido desde que foi ligado."
+        action={
+          <Link href="/app/reports/export" className="text-sm font-medium text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline">
+            Exportar CSV
+          </Link>
+        }
+      />
 
       <Card className="mb-6">
         <CardHeader
@@ -62,7 +90,7 @@ export default async function ReportsPage() {
             </p>
           </div>
         ) : (
-          <div className="grid gap-4 p-5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
             {[
               { label: "Receita/cliente (recebem ofertas)", value: formatMoney(Math.round(holdout.treated.revenuePerCustomer)), hint: `${holdout.treated.customers} clientes` },
               { label: "Receita/cliente (controle)", value: formatMoney(Math.round(holdout.control.revenuePerCustomer)), hint: `${holdout.control.customers} clientes` },
@@ -85,20 +113,63 @@ export default async function ReportsPage() {
         )}
       </Card>
 
+      {network && (
+        <Card className="mb-6">
+          <CardHeader
+            title="Comparação com a rede"
+            subtitle={`Média agregada de ${network.sampleSize} vagas em todas as contas do VagaCheia neste mês — nunca por barbearia individual`}
+          />
+          <div className="grid grid-cols-2 gap-4 p-5">
+            <div>
+              <p className="text-xs text-slate-500">Sua taxa de recuperação</p>
+              <p className="tabular mt-1 text-2xl font-semibold">
+                {ownRecovery[0]?.total ? percent(ownRecovery[0].filled / ownRecovery[0].total) : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-500">Média da rede</p>
+              <p className="tabular mt-1 text-2xl font-semibold text-slate-500">{percent(network.rate)}</p>
+            </div>
+          </div>
+        </Card>
+      )}
+
       <div className="grid gap-6 xl:grid-cols-3">
         <Card>
-          <CardHeader title="Por barbeiro" />
+          <CardHeader title="Por barbeiro" subtitle="Comissão e meta sobre a receita recuperada" />
           {byBarber.length === 0 ? <Empty>Sem vagas neste mês.</Empty> : (
             <Table>
-              <thead><tr><Th>Barbeiro</Th><Th>Preenchidas</Th><Th>Recuperado</Th></tr></thead>
+              <thead><tr><Th>Barbeiro</Th><Th>Preenchidas</Th><Th>Recuperado</Th><Th>Avaliação</Th></tr></thead>
               <tbody>
-                {byBarber.map((r) => (
-                  <tr key={String(r.name)}>
-                    <Td className="font-medium">{r.name}</Td>
-                    <Td className="tabular">{r.filled} <span className="text-xs text-slate-400">/ {Number(r.filled) + Number(r.lost)}</span></Td>
-                    <Td className="tabular">{formatMoney(Number(r.cents))}</Td>
-                  </tr>
-                ))}
+                {byBarber.map((r) => {
+                  const cents = Number(r.cents);
+                  const commissionPercent = Number(r.commission_percent ?? 0);
+                  const goalCents = r.monthly_goal_cents === null ? null : Number(r.monthly_goal_cents);
+                  const reviewCount = Number(r.review_count ?? 0);
+                  return (
+                    <tr key={String(r.name)}>
+                      <Td className="font-medium">{r.name}</Td>
+                      <Td className="tabular">{r.filled} <span className="text-xs text-slate-400">/ {Number(r.filled) + Number(r.lost)}</span></Td>
+                      <Td className="tabular">
+                        {formatMoney(cents)}
+                        {commissionPercent > 0 && (
+                          <span className="ml-1 text-xs text-slate-400">· comissão {formatMoney(Math.round((cents * commissionPercent) / 100))}</span>
+                        )}
+                        {goalCents !== null && goalCents > 0 && (
+                          <div className="mt-1 h-1.5 w-24 rounded-full bg-slate-100">
+                            <div className="h-1.5 rounded-full bg-slate-800" style={{ width: `${Math.min(100, (cents / goalCents) * 100)}%` }} />
+                          </div>
+                        )}
+                        {goalCents !== null && goalCents > 0 && (
+                          <span className="text-xs text-slate-400">meta {formatMoney(goalCents)}</span>
+                        )}
+                      </Td>
+                      <Td className="tabular text-xs">
+                        {reviewCount > 0 ? `${r.avg_rating} ★ (${reviewCount})` : "—"}
+                      </Td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </Table>
           )}
@@ -138,6 +209,29 @@ export default async function ReportsPage() {
           )}
         </Card>
       </div>
+
+      <Card className="mt-6">
+        <CardHeader
+          title="Melhor dia/hora para abrir vaga"
+          subtitle="Combinações com mais preenchimento neste mês (mínimo 3 vagas na combinação)"
+        />
+        {byDayHour.length === 0 ? (
+          <Empty>Ainda sem dados suficientes neste mês.</Empty>
+        ) : (
+          <Table>
+            <thead><tr><Th>Dia</Th><Th>Horário</Th><Th>Taxa de preenchimento</Th></tr></thead>
+            <tbody>
+              {byDayHour.map((r, i) => (
+                <tr key={i}>
+                  <Td className="font-medium">{WEEKDAY_LABELS[Number(r.dow)]}</Td>
+                  <Td>{BLOCK_LABELS[Number(r.block)] ?? "—"}</Td>
+                  <Td className="tabular">{percent(Number(r.filled) / Number(r.slots))} <span className="text-xs text-slate-400">({r.filled}/{r.slots})</span></Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
     </>
   );
 }

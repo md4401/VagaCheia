@@ -40,6 +40,18 @@ export async function addDefaultWaitlist(
   });
 }
 
+export async function updateWaitlistEntry(
+  db: Db,
+  organizationId: string,
+  id: string,
+  input: { barberId: string | null; windowStart: Date; windowEnd: Date },
+) {
+  await db
+    .update(waitlistEntries)
+    .set(input)
+    .where(and(eq(waitlistEntries.id, id), eq(waitlistEntries.organizationId, organizationId), eq(waitlistEntries.status, "active")));
+}
+
 export async function cancelWaitlistEntry(db: Db, organizationId: string, id: string) {
   await db
     .update(waitlistEntries)

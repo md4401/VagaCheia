@@ -10,7 +10,11 @@ import { emit } from "@/modules/events";
 import { sendMessage } from "@/modules/messaging";
 import { confirmationRequestMessage } from "@/modules/messaging/copy";
 import { MIN_LEAD_MIN } from "@/modules/ranking/waves";
+import { resolveServicePrice } from "@/modules/appointments/pricing";
+import { extendEndsAt, extendPrice, resolveAddon } from "@/modules/appointments/addon";
 import { portalUrl } from "@/lib/urls";
+import { requestReview } from "@/modules/reviews/service";
+import { consumePackageCredit } from "@/modules/packages/service";
 import { hasConflict } from "@/modules/slots";
 
 export class DomainError extends Error {}
@@ -32,10 +36,22 @@ async function assertBarber(db: Db, organizationId: string, barberId: string) {
   if (!barber) throw new DomainError("Barbeiro não encontrado");
 }
 
+async function getTimezone(db: Db, organizationId: string) {
+  const [org] = await db.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, organizationId));
+  return org?.timezone ?? "America/Sao_Paulo";
+}
+
 export async function createAppointment(
   db: Db,
   organizationId: string,
-  input: { barberId: string; serviceId: string; customerId: string | null; startsAt: Date; status?: "scheduled" | "completed" },
+  input: {
+    barberId: string;
+    serviceId: string;
+    customerId: string | null;
+    startsAt: Date;
+    status?: "scheduled" | "completed";
+    addonServiceId?: string | null;
+  },
 ) {
   await assertBarber(db, organizationId, input.barberId);
   const service = await getService(db, organizationId, input.serviceId);
@@ -46,7 +62,9 @@ export async function createAppointment(
       .where(and(eq(customers.id, input.customerId), eq(customers.organizationId, organizationId)));
     if (!c) throw new DomainError("Cliente não encontrado");
   }
-  const endsAt = addMinutes(input.startsAt, service.durationMin);
+  const addon = await resolveAddon(db, organizationId, input.addonServiceId);
+  const endsAt = extendEndsAt(addMinutes(input.startsAt, service.durationMin), addon);
+  const priceCents = extendPrice(resolveServicePrice(service, input.startsAt, await getTimezone(db, organizationId)), addon);
   try {
     return await db.transaction(async (tx) => {
       // Marcar por fora um horário que estava em campanha fecha a vaga.
@@ -74,7 +92,11 @@ export async function createAppointment(
           customerId: input.customerId,
           startsAt: input.startsAt,
           endsAt,
-          priceCents: service.priceCents,
+          priceCents,
+          bufferMin: service.bufferMin,
+          addonServiceId: addon?.addonServiceId ?? null,
+          addonPriceCents: addon?.addonPriceCents ?? null,
+          addonDurationMin: addon?.addonDurationMin ?? null,
           status: input.status ?? "scheduled",
         })
         .returning();
@@ -143,9 +165,10 @@ export async function openManualSlot(
   if ((input.startsAt.getTime() - now.getTime()) / 60_000 < MIN_LEAD_MIN) {
     throw new DomainError(`A vaga precisa começar daqui a pelo menos ${MIN_LEAD_MIN} minutos`);
   }
-  if (await hasConflict(db, organizationId, input.barberId, input.startsAt, endsAt)) {
+  if (await hasConflict(db, organizationId, input.barberId, input.startsAt, endsAt, service.bufferMin)) {
     throw new DomainError("Já existe atendimento ou vaga aberta nesse horário");
   }
+  const priceCents = resolveServicePrice(service, input.startsAt, await getTimezone(db, organizationId));
   const [slot] = await db
     .insert(openSlots)
     .values({
@@ -154,7 +177,7 @@ export async function openManualSlot(
       serviceId: service.id,
       startsAt: input.startsAt,
       endsAt,
-      priceCents: service.priceCents,
+      priceCents,
       origin: "manual",
     })
     .returning();
@@ -180,7 +203,13 @@ export async function setAppointmentOutcome(
       ),
     )
     .returning();
-  if (appt) await emit(db, organizationId, outcome === "completed" ? "appointment.completed" : "appointment.no_show", { appointmentId });
+  if (appt) {
+    await emit(db, organizationId, outcome === "completed" ? "appointment.completed" : "appointment.no_show", { appointmentId });
+    if (outcome === "completed" && appt.customerId) {
+      await requestReview(db, organizationId, appt.id);
+      await consumePackageCredit(db, appt.customerId);
+    }
+  }
   return appt ?? null;
 }
 
@@ -270,7 +299,7 @@ export async function rescheduleAppointment(
   now = new Date(),
 ) {
   if (input.barberId) await assertBarber(db, organizationId, input.barberId);
-  let freed: { barberId: string; serviceId: string; startsAt: Date; endsAt: Date; priceCents: number; id: string } | null = null;
+  let freed: { barberId: string; serviceId: string; startsAt: Date; endsAt: Date; priceCents: number; bufferMin: number; id: string } | null = null;
   try {
     freed = await db.transaction(async (tx) => {
       const [appt] = await tx
@@ -299,7 +328,7 @@ export async function rescheduleAppointment(
   }
   // Horário antigo liberado: tenta recuperar (se não colidir com o novo).
   if (freed && (freed.startsAt.getTime() - now.getTime()) / 60_000 >= MIN_LEAD_MIN) {
-    const conflict = await hasConflict(db, organizationId, freed.barberId, freed.startsAt, freed.endsAt);
+    const conflict = await hasConflict(db, organizationId, freed.barberId, freed.startsAt, freed.endsAt, freed.bufferMin);
     if (!conflict) {
       const [slot] = await db
         .insert(openSlots)
