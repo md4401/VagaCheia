@@ -69,6 +69,38 @@ body {
   }
 }
 
+/* Fiapos de cabelo caindo pela landing page (src/components/landing/hair-field.tsx):
+   caem em queda livre uma vez ao entrar, depois balançam devagar no lugar — até
+   serem varridos no rodapé (hair-sweep.tsx). */
+@keyframes hair-fall-in {
+  from { transform: translateY(-40px) rotate(var(--hair-rotate, 0deg)); opacity: 0; }
+  to { transform: translateY(0) rotate(var(--hair-rotate, 0deg)); opacity: var(--hair-opacity, 0.6); }
+}
+@keyframes hair-sway {
+  0%, 100% { transform: translateY(0) rotate(var(--hair-rotate, 0deg)); }
+  50% { transform: translateY(6px) rotate(calc(var(--hair-rotate, 0deg) + 4deg)); }
+}
+.hair-strand {
+  animation:
+    hair-fall-in 1.1s ease-out var(--hair-delay, 0s) both,
+    hair-sway var(--hair-duration, 7s) ease-in-out calc(var(--hair-delay, 0s) + 1.1s) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hair-strand {
+    animation: none;
+    opacity: var(--hair-opacity, 0.6);
+  }
+}
+
+/* Fiapo que "salta" perto do cursor ao rolar a página (cursor-fx.tsx, só desktop). */
+@keyframes hair-snip {
+  from { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 0.85; }
+  to { transform: translate(var(--snip-x, 12px), 26px) rotate(var(--snip-rotate, 25deg)) scale(0.6); opacity: 0; }
+}
+.hair-snip {
+  animation: hair-snip 0.9s ease-in forwards;
+}
+
 /* Impressão: some com navegação, deixa só o conteúdo (ex.: agenda do dia). */
 @media print {
   header,

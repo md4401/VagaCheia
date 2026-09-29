@@ -9,6 +9,9 @@ import { RoiSection } from "@/components/landing/roi-section";
 import { Pricing } from "@/components/landing/pricing";
 import { Faq } from "@/components/landing/faq";
 import { FinalCta } from "@/components/landing/final-cta";
+import { HairField } from "@/components/landing/hair-field";
+import { HairSweep } from "@/components/landing/hair-sweep";
+import { CursorFxLoader } from "@/components/landing/cursor-fx-loader";
 import { LandingFooter } from "@/components/landing/footer";
 
 export default async function Home() {
@@ -16,7 +19,7 @@ export default async function Home() {
   const salesWhatsapp = process.env.SALES_WHATSAPP_NUMBER;
 
   return (
-    <main className="bg-paper">
+    <main className="relative bg-paper">
       <LandingHeader />
       <Hero salesWhatsapp={salesWhatsapp} />
       <MetricsBar />
@@ -26,7 +29,10 @@ export default async function Home() {
       <Pricing />
       <Faq />
       <FinalCta salesWhatsapp={salesWhatsapp} />
+      <HairSweep />
       <LandingFooter salesWhatsapp={salesWhatsapp} />
+      <HairField />
+      <CursorFxLoader />
     </main>
   );
 }
