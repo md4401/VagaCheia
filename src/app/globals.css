@@ -6,6 +6,19 @@
   --color-accent: #4338ca;
   --color-accent-soft: #eef2ff;
   --color-recovered: #16a34a;
+
+  /* Paleta só da landing page (src/app/page.tsx e src/components/landing/*):
+     inspirada em barbearia — couro/madeira escura, latão do barbeador, listra
+     vermelha da barbearia-poste e o verde do WhatsApp (funcional, é o canal real). */
+  --font-display: var(--font-fraunces), ui-serif, serif;
+  --font-data: var(--font-space-mono), ui-monospace, monospace;
+  --color-ink: #17140f;
+  --color-ink-soft: #211c15;
+  --color-paper: #faf7f2;
+  --color-brass: #c89b3c;
+  --color-barber-red: #c1272d;
+  --color-whats-green: #25d366;
+  --color-landing-text: #3f3a34;
 }
 
 body {
@@ -32,6 +45,28 @@ body {
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 9999px;
+}
+
+/* Listra do poste de barbearia — motivo assinatura da landing page. */
+@keyframes barber-pole-scroll {
+  from { background-position: 0 0; }
+  to { background-position: 0 -80px; }
+}
+.barber-pole {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-barber-red) 0 14px,
+    var(--color-paper) 14px 28px,
+    var(--color-ink) 28px 42px,
+    var(--color-brass) 42px 56px
+  );
+  background-size: 100% 80px;
+  animation: barber-pole-scroll 6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .barber-pole {
+    animation: none;
+  }
 }
 
 /* Impressão: some com navegação, deixa só o conteúdo (ex.: agenda do dia). */
