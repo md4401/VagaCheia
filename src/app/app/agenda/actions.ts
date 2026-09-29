@@ -51,6 +51,7 @@ export async function createAppointmentAction(form: FormData) {
       serviceId: str(form, "serviceId"),
       customerId,
       startsAt: parseStart(form, org.timezone),
+      addonServiceId: str(form, "addonServiceId") || null,
     });
   } catch (err) {
     redirectWithError(back(form), err);

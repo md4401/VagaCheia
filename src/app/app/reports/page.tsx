@@ -7,6 +7,7 @@ import { formatMoney, percent } from "@/lib/format";
 import { monthRange } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 import { holdoutReport, MIN_EXPERIMENT_DAYS } from "@/modules/experiments/holdout";
+import { networkRecoveryRate } from "@/modules/benchmark/service";
 import { formatDayLabel } from "@/lib/time";
 
 type Row = Record<string, string | number | null>;
@@ -20,8 +21,14 @@ export default async function ReportsPage() {
   const month = monthRange(now, org.timezone);
   const range = sql`${month.start.toISOString()}::timestamptz AND ${month.end.toISOString()}::timestamptz`;
 
-  const [holdout, byBarber, byOrigin, byWave, byDayHour] = await Promise.all([
+  const [holdout, ownRecovery, network, byBarber, byOrigin, byWave, byDayHour] = await Promise.all([
     holdoutReport(db, org, now),
+    db.execute(sql`
+      SELECT count(*) FILTER (WHERE status = 'filled')::int AS filled,
+             count(*) FILTER (WHERE status IN ('filled', 'expired'))::int AS total
+      FROM open_slots WHERE organization_id = ${org.id} AND created_at BETWEEN ${range}
+    `) as unknown as Promise<{ filled: number; total: number }[]>,
+    networkRecoveryRate(db, month.start, month.end),
     db.execute(sql`
       SELECT b.name, b.commission_percent, b.monthly_goal_cents,
              count(*) FILTER (WHERE s.status = 'filled')::int AS filled,
@@ -105,6 +112,27 @@ export default async function ReportsPage() {
           </div>
         )}
       </Card>
+
+      {network && (
+        <Card className="mb-6">
+          <CardHeader
+            title="Comparação com a rede"
+            subtitle={`Média agregada de ${network.sampleSize} vagas em todas as contas do VagaCheia neste mês — nunca por barbearia individual`}
+          />
+          <div className="grid grid-cols-2 gap-4 p-5">
+            <div>
+              <p className="text-xs text-slate-500">Sua taxa de recuperação</p>
+              <p className="tabular mt-1 text-2xl font-semibold">
+                {ownRecovery[0]?.total ? percent(ownRecovery[0].filled / ownRecovery[0].total) : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-500">Média da rede</p>
+              <p className="tabular mt-1 text-2xl font-semibold text-slate-500">{percent(network.rate)}</p>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-3">
         <Card>

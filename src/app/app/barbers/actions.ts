@@ -42,6 +42,7 @@ export async function updateBarberAction(form: FormData) {
   const commissionPercent = Math.max(0, Math.min(100, Number(str(form, "commissionPercent") || "0")));
   const monthlyGoal = str(form, "monthlyGoalCents");
   const photoUrl = str(form, "photoUrl");
+  const locationId = str(form, "locationId");
   try {
     await db
       .update(barbers)
@@ -55,6 +56,7 @@ export async function updateBarberAction(form: FormData) {
         commissionPercent,
         monthlyGoalCents: monthlyGoal ? Math.round(Number(monthlyGoal) * 100) : null,
         photoUrl: photoUrl || null,
+        locationId: locationId || null,
       })
       .where(and(eq(barbers.id, str(form, "id")), eq(barbers.organizationId, org.id)));
   } catch {

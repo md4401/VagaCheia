@@ -1,10 +1,10 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { organizations } from "@/db/schema";
+import { locations, organizations } from "@/db/schema";
 import { str } from "@/lib/actions";
 import { normalizePhone } from "@/lib/format";
 import { cookies } from "next/headers";
@@ -91,4 +91,18 @@ export async function revokeApiKeyAction(form: FormData) {
   const { org } = await requireOwner();
   await revokeApiKey(db, org.id, str(form, "id"));
   redirect("/app/settings#integracoes");
+}
+
+export async function createLocationAction(form: FormData) {
+  const { org } = await requireOwner();
+  const name = str(form, "name");
+  if (!name) redirect("/app/settings?error=Informe o nome da unidade#unidades");
+  await db.insert(locations).values({ organizationId: org.id, name, address: str(form, "address") || null });
+  redirect("/app/settings#unidades");
+}
+
+export async function deleteLocationAction(form: FormData) {
+  const { org } = await requireOwner();
+  await db.delete(locations).where(and(eq(locations.id, str(form, "id")), eq(locations.organizationId, org.id)));
+  redirect("/app/settings#unidades");
 }

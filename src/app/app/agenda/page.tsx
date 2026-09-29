@@ -10,6 +10,7 @@ import { appointments, barbers, campaigns, customers, openSlots, services, waitl
 import { formatMoney, formatPhone } from "@/lib/format";
 import { addMinutes, dateKey, dayRange, formatLongDate, parseDateKey, zonedParts, zonedTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
+import { listLocations } from "@/modules/locations/service";
 import { MIN_LEAD_MIN } from "@/modules/ranking/waves";
 import {
   cancelAppointmentAction,
@@ -38,7 +39,11 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
   const p = zonedParts(day, tz);
   const shift = (n: number) => dateKey(zonedTime(p.year, p.month, p.day + n, 12, 0, tz), tz);
 
-  const [barberRows, serviceRows, apptRows, slotRows, customerRows, waitlistRows] = await Promise.all([
+  const orgLocations = await listLocations(db, org.id);
+  const multiLocation = orgLocations.length > 1;
+  const filterLocation = typeof sp.location === "string" ? sp.location : "";
+
+  const [allBarberRows, serviceRows, apptRows, slotRows, customerRows, waitlistRows] = await Promise.all([
     db.select().from(barbers).where(and(eq(barbers.organizationId, org.id), eq(barbers.active, true))).orderBy(asc(barbers.name)),
     db.select().from(services).where(and(eq(services.organizationId, org.id), eq(services.active, true))).orderBy(asc(services.name)),
     db
@@ -78,6 +83,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
         ),
       ),
   ]);
+  const barberRows = filterLocation ? allBarberRows.filter((b) => b.locationId === filterLocation) : allBarberRows;
 
   // Cada barbeiro pode ter expediente próprio; em branco, herda o da barbearia.
   function barberHours(b: (typeof barberRows)[number]) {
@@ -199,6 +205,19 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
           </div>
         }
       />
+      {multiLocation && (
+        <form className="mb-4 flex items-center gap-2 text-sm">
+          <input type="hidden" name="date" value={key} />
+          <label htmlFor="location" className="text-slate-500">Unidade</label>
+          <select id="location" name="location" defaultValue={filterLocation} className="h-9 rounded-lg border border-slate-200 px-2 text-sm">
+            <option value="">Todas</option>
+            {orgLocations.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          <SubmitButton size="sm" variant="secondary">Filtrar</SubmitButton>
+        </form>
+      )}
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {moved && <div className="mb-4"><Alert tone="green">Atendimento remarcado. Se o horário antigo ainda dava tempo, ele já está sendo oferecido.</Alert></div>}
 
@@ -241,6 +260,12 @@ export default async function AgendaPage({ searchParams }: PageProps<"/app/agend
             <Field label="Serviço">
               <Select name="serviceId" required>
                 {serviceRows.map((s) => <option key={s.id} value={s.id}>{s.name} · {formatMoney(s.priceCents)}</option>)}
+              </Select>
+            </Field>
+            <Field label="Adicional" hint="Opcional — soma preço e duração">
+              <Select name="addonServiceId" defaultValue="">
+                <option value="">Nenhum</option>
+                {serviceRows.map((s) => <option key={s.id} value={s.id}>{s.name} · +{formatMoney(s.priceCents)}</option>)}
               </Select>
             </Field>
             <div className="sm:col-span-2"><SubmitButton pendingText="Agendando…">Agendar</SubmitButton></div>

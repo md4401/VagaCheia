@@ -7,6 +7,7 @@ import { sessions, users } from "@/db/schema";
 import { str } from "@/lib/actions";
 import { hashPassword, verifyPassword } from "@/modules/auth/password";
 import { createSession, getCurrentSessionId, requireUser } from "@/modules/auth/session";
+import { removeSubscription, saveSubscription, type PushSubscriptionInput } from "@/modules/push/service";
 
 export async function updateProfileAction(form: FormData) {
   const { user } = await requireUser();
@@ -51,4 +52,15 @@ export async function revokeOtherSessionsAction() {
   const filters = [eq(sessions.userId, user.id), ...(currentId ? [ne(sessions.id, currentId)] : [])];
   await db.delete(sessions).where(and(...filters));
   redirect("/app/account?sessionRevoked=1");
+}
+
+/** Chamada direto pelo componente cliente (não é um <form>): registra a assinatura de push deste aparelho. */
+export async function subscribePushAction(subscription: PushSubscriptionInput) {
+  const { user, org } = await requireUser();
+  await saveSubscription(db, org.id, user.id, subscription);
+}
+
+export async function unsubscribePushAction(endpoint: string) {
+  await requireUser();
+  await removeSubscription(db, endpoint);
 }

@@ -1,4 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isUuid } from "@/lib/format";
@@ -12,7 +13,16 @@ import { formatPhone, percent } from "@/lib/format";
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 import { packageSummary } from "@/modules/packages/service";
-import { deleteCustomerAction, sellPackageAction, sendManualMessageAction, updateCustomerAction } from "./actions";
+import { getPackageSubscription } from "@/modules/packages/billing";
+import { mercadoPagoEnabled } from "@/modules/billing/mercadopago";
+import {
+  cancelPackageBillingAction,
+  deleteCustomerAction,
+  sellPackageAction,
+  sendManualMessageAction,
+  startPackageBillingAction,
+  updateCustomerAction,
+} from "./actions";
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/app/customers/[id]">) {
   const { org } = await requireOwner();
@@ -39,11 +49,13 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     FROM visits`)) as unknown as { visits: number; last_visit: Date | null; median_gap: number | null }[];
 
   const now = new Date();
+  const addonServices = alias(services, "addon_services");
   const upcoming = await db
-    .select({ appointment: appointments, barber: barbers, service: services })
+    .select({ appointment: appointments, barber: barbers, service: services, addon: addonServices.name })
     .from(appointments)
     .innerJoin(barbers, eq(barbers.id, appointments.barberId))
     .innerJoin(services, eq(services.id, appointments.serviceId))
+    .leftJoin(addonServices, eq(addonServices.id, appointments.addonServiceId))
     .where(
       and(
         eq(appointments.organizationId, org.id),
@@ -54,10 +66,11 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     .orderBy(appointments.startsAt);
 
   const past = await db
-    .select({ appointment: appointments, barber: barbers, service: services })
+    .select({ appointment: appointments, barber: barbers, service: services, addon: addonServices.name })
     .from(appointments)
     .innerJoin(barbers, eq(barbers.id, appointments.barberId))
     .innerJoin(services, eq(services.id, appointments.serviceId))
+    .leftJoin(addonServices, eq(addonServices.id, appointments.addonServiceId))
     .where(
       and(
         eq(appointments.organizationId, org.id),
@@ -88,6 +101,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   const portalLink = `${appUrl}/c/${customer.portalToken}`;
   const pkg = await packageSummary(db, id, now);
+  const packageSub = await getPackageSubscription(db, id);
 
   return (
     <>
@@ -105,6 +119,9 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       {typeof sp.saved === "string" && <div className="mb-4"><Alert tone="green">Cliente atualizado.</Alert></div>}
       {typeof sp.sent === "string" && <div className="mb-4"><Alert tone="green">Mensagem enviada.</Alert></div>}
       {typeof sp.packageSold === "string" && <div className="mb-4"><Alert tone="green">Pacote registrado.</Alert></div>}
+      {typeof sp.billingActivated === "string" && (
+        <div className="mb-4"><Alert tone="green">Cobrança automática ativada (modo de desenvolvimento: sem cobrança real).</Alert></div>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
@@ -140,7 +157,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                     <tr key={r.appointment.id}>
                       <Td>{formatDayLabel(r.appointment.startsAt, tz, now)} · {formatTime(r.appointment.startsAt, tz)}</Td>
                       <Td>{r.barber.name}</Td>
-                      <Td>{r.service.name}</Td>
+                      <Td>{r.service.name}{r.addon && <span className="ml-1 text-xs text-slate-400">+ {r.addon}</span>}</Td>
                       <Td><AppointmentStatus status={r.appointment.status} /></Td>
                       <Td>{r.appointment.source !== "manual" && <Badge tone="green">Recuperado</Badge>}</Td>
                     </tr>
@@ -162,7 +179,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                     <tr key={r.appointment.id}>
                       <Td>{formatDayLabel(r.appointment.startsAt, tz, now)} · {formatTime(r.appointment.startsAt, tz)}</Td>
                       <Td>{r.barber.name}</Td>
-                      <Td>{r.service.name}</Td>
+                      <Td>{r.service.name}{r.addon && <span className="ml-1 text-xs text-slate-400">+ {r.addon}</span>}</Td>
                       <Td><AppointmentStatus status={r.appointment.status} /></Td>
                       <Td>{r.appointment.source !== "manual" && <Badge tone="green">Recuperado</Badge>}</Td>
                     </tr>
@@ -247,6 +264,48 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 <div className="border-t border-slate-100 pt-3 text-xs text-slate-500">
                   {pkg.history.length} {pkg.history.length === 1 ? "pacote registrado" : "pacotes registrados"} ao todo
                 </div>
+              )}
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Cobrança automática"
+              subtitle="Renova o pacote sozinho todo mês via Mercado Pago, cobrando o cliente direto"
+            />
+            <div className="space-y-4 p-5">
+              {packageSub && packageSub.status !== "cancelled" ? (
+                <div className="space-y-3">
+                  <p className="text-sm">
+                    {packageSub.totalCuts} cortes / mês · {formatPhone(customer.phone)}{" "}
+                    <Badge tone={packageSub.status === "active" ? "green" : packageSub.status === "past_due" ? "red" : "amber"}>
+                      {packageSub.status === "active" ? "Ativa" : packageSub.status === "past_due" ? "Pagamento pendente" : "Aguardando pagamento"}
+                    </Badge>
+                  </p>
+                  <p className="text-xs text-slate-500">{packageSub.payerEmail}</p>
+                  <form action={cancelPackageBillingAction}>
+                    <input type="hidden" name="customerId" value={customer.id} />
+                    <input type="hidden" name="subscriptionId" value={packageSub.id} />
+                    <SubmitButton size="sm" variant="ghost" confirm="Cancelar a cobrança automática deste cliente?" pendingText="Cancelando…">
+                      Cancelar cobrança automática
+                    </SubmitButton>
+                  </form>
+                </div>
+              ) : (
+                <form action={startPackageBillingAction} className="space-y-3">
+                  <input type="hidden" name="id" value={customer.id} />
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Cortes / mês"><Input name="totalCuts" type="number" min={1} defaultValue={4} required /></Field>
+                    <Field label="Preço mensal (R$)"><Input name="price" inputMode="decimal" required /></Field>
+                  </div>
+                  <Field label="E-mail do cliente" hint="Usado só para a cobrança no Mercado Pago">
+                    <Input name="payerEmail" type="email" required />
+                  </Field>
+                  {!mercadoPagoEnabled() && (
+                    <p className="text-xs text-slate-500">Mercado Pago não configurado: ativar aqui já credita o pacote direto, para teste.</p>
+                  )}
+                  <SubmitButton size="sm" variant="secondary" pendingText="Ativando…">Ativar cobrança automática</SubmitButton>
+                </form>
               )}
             </div>
           </Card>

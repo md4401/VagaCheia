@@ -9,13 +9,22 @@ import { formatPhone } from "@/lib/format";
 import { formatDayLabel } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
 import { offerMessage } from "@/modules/messaging/copy";
-import { createApiKeyAction, revokeApiKeyAction, saveSettingsAction, testWhatsAppAction } from "./actions";
+import { listLocations } from "@/modules/locations/service";
+import {
+  createApiKeyAction,
+  createLocationAction,
+  deleteLocationAction,
+  revokeApiKeyAction,
+  saveSettingsAction,
+  testWhatsAppAction,
+} from "./actions";
 
 const DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 export default async function SettingsPage({ searchParams }: PageProps<"/app/settings">) {
   const { org } = await requireOwner();
   const sp = await searchParams;
+  const orgLocations = await listLocations(db, org.id);
   const keys = await db
     .select()
     .from(apiKeys)
@@ -102,6 +111,41 @@ export default async function SettingsPage({ searchParams }: PageProps<"/app/set
         </Card>
         <SubmitButton pendingText="Salvando…">Salvar</SubmitButton>
       </form>
+
+      <Card id="unidades" className="mt-8 max-w-2xl">
+        <CardHeader
+          title="Unidades"
+          subtitle="Mais de uma loja? Cadastre as unidades e associe barbeiros/serviços a cada uma em Barbeiros e Serviços."
+        />
+        {orgLocations.length === 0 ? (
+          <Empty>Nenhuma unidade cadastrada — a barbearia funciona como unidade única.</Empty>
+        ) : (
+          <Table>
+            <thead><tr><Th>Nome</Th><Th>Endereço</Th><Th /></tr></thead>
+            <tbody>
+              {orgLocations.map((l) => (
+                <tr key={l.id}>
+                  <Td className="font-medium">{l.name}</Td>
+                  <Td className="text-xs text-slate-500">{l.address ?? "—"}</Td>
+                  <Td className="text-right">
+                    <form action={deleteLocationAction}>
+                      <input type="hidden" name="id" value={l.id} />
+                      <SubmitButton size="sm" variant="ghost" confirm="Remover esta unidade? Barbeiros e serviços associados voltam a valer pra organização inteira." pendingText="Removendo…">
+                        Remover
+                      </SubmitButton>
+                    </form>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        <form action={createLocationAction} className="flex flex-wrap gap-2 border-t border-slate-100 p-5">
+          <Input name="name" placeholder="Nome (ex.: Unidade Centro)" className="max-w-xs" />
+          <Input name="address" placeholder="Endereço (opcional)" className="max-w-xs" />
+          <Button variant="secondary">Adicionar unidade</Button>
+        </form>
+      </Card>
 
       <Card id="integracoes" className="mt-8 max-w-2xl">
         <CardHeader

@@ -49,6 +49,8 @@ export const barbers = pgTable("barbers", {
   phone: text("phone"),
   active: boolean("active").notNull().default(true),
   externalId: text("external_id"),
+  // null = vale pra organização inteira (comportamento de unidade única).
+  locationId: uuid("location_id"),
   // Em branco = usa o expediente da barbearia (organizations).
   workDays: smallint("work_days").array(),
   openHour: smallint("open_hour"),
@@ -98,6 +100,16 @@ export const services = pgTable("services", {
   peakStartHour: smallint("peak_start_hour"),
   peakEndHour: smallint("peak_end_hour"),
   peakPriceCents: integer("peak_price_cents"),
+  // null = vale pra organização inteira (comportamento de unidade única).
+  locationId: uuid("location_id"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const locations = pgTable("locations", {
+  id: id(),
+  organizationId: orgId(),
+  name: text("name").notNull(),
+  address: text("address"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -132,6 +144,9 @@ export const appointments = pgTable("appointments", {
   status: text("status").$type<AppointmentStatus>().notNull().default("scheduled"),
   priceCents: integer("price_cents").notNull(),
   bufferMin: smallint("buffer_min").notNull().default(0),
+  addonServiceId: uuid("addon_service_id"),
+  addonPriceCents: integer("addon_price_cents"),
+  addonDurationMin: integer("addon_duration_min"),
   source: text("source").$type<"manual" | "recovery" | "waitlist">().notNull().default("manual"),
   campaignId: uuid("campaign_id"),
   recoveryKind: text("recovery_kind").$type<RecoveryKind>(),
@@ -166,6 +181,21 @@ export const customerPackages = pgTable("customer_packages", {
   expiresAt: ts("expires_at"),
 });
 
+export const customerPackageSubscriptions = pgTable("customer_package_subscriptions", {
+  id: id(),
+  organizationId: orgId(),
+  customerId: uuid("customer_id").notNull(),
+  totalCuts: integer("total_cuts").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  payerEmail: text("payer_email").notNull(),
+  status: text("status").$type<SubscriptionStatus>().notNull().default("pending"),
+  provider: text("provider").notNull().default("mercadopago"),
+  providerSubscriptionId: text("provider_subscription_id"),
+  currentPeriodEnd: ts("current_period_end"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
 export const openSlots = pgTable("open_slots", {
   id: id(),
   organizationId: orgId(),
@@ -174,6 +204,9 @@ export const openSlots = pgTable("open_slots", {
   startsAt: ts("starts_at").notNull(),
   endsAt: ts("ends_at").notNull(),
   priceCents: integer("price_cents").notNull(),
+  addonServiceId: uuid("addon_service_id"),
+  addonPriceCents: integer("addon_price_cents"),
+  addonDurationMin: integer("addon_duration_min"),
   origin: text("origin").$type<"cancellation" | "manual">().notNull(),
   sourceAppointmentId: uuid("source_appointment_id"),
   status: text("status").$type<"open" | "filled" | "expired" | "closed">().notNull().default("open"),
@@ -275,6 +308,16 @@ export const apiKeys = pgTable("api_keys", {
   createdAt: ts("created_at").notNull().defaultNow(),
   lastUsedAt: ts("last_used_at"),
   revokedAt: ts("revoked_at"),
+});
+
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: id(),
+  organizationId: orgId(),
+  userId: uuid("user_id").notNull(),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
 });
 
 export const passwordResetTokens = pgTable("password_reset_tokens", {

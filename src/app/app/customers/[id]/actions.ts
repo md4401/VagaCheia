@@ -11,6 +11,7 @@ import { requireOwner } from "@/modules/auth/session";
 import { anonymizeCustomer } from "@/modules/customers/privacy";
 import { sendMessage } from "@/modules/messaging";
 import { sellPackage } from "@/modules/packages/service";
+import { cancelPackageSubscription, startPackageSubscription } from "@/modules/packages/billing";
 import { parseDateKey, zonedTime } from "@/lib/time";
 
 export async function updateCustomerAction(form: FormData) {
@@ -66,6 +67,36 @@ export async function sellPackageAction(form: FormData) {
   await sellPackage(db, org.id, { customerId: id, totalCuts, priceCents, expiresAt });
   revalidatePath(`/app/customers/${id}`);
   redirect(`/app/customers/${id}?packageSold=1`);
+}
+
+export async function startPackageBillingAction(form: FormData) {
+  const { org } = await requireOwner();
+  const id = str(form, "id");
+  const totalCuts = Math.round(Number(str(form, "totalCuts")));
+  const priceCents = Math.round(Number(str(form, "price").replace(",", ".")) * 100);
+  const payerEmail = str(form, "payerEmail");
+  if (!(totalCuts > 0) || !(priceCents >= 0) || !payerEmail) {
+    redirect(`/app/customers/${id}?error=Informe cortes, preço e e-mail do cliente válidos`);
+  }
+  const { initPoint } = await startPackageSubscription(db, {
+    organizationId: org.id,
+    customerId: id,
+    totalCuts,
+    priceCents,
+    payerEmail,
+    shopName: org.name,
+  });
+  revalidatePath(`/app/customers/${id}`);
+  redirect(initPoint ?? `/app/customers/${id}?billingActivated=1`);
+}
+
+export async function cancelPackageBillingAction(form: FormData) {
+  await requireOwner();
+  const customerId = str(form, "customerId");
+  const subscriptionId = str(form, "subscriptionId");
+  await cancelPackageSubscription(db, subscriptionId);
+  revalidatePath(`/app/customers/${customerId}`);
+  redirect(`/app/customers/${customerId}`);
 }
 
 export async function deleteCustomerAction(form: FormData) {

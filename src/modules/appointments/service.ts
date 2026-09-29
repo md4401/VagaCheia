@@ -11,6 +11,7 @@ import { sendMessage } from "@/modules/messaging";
 import { confirmationRequestMessage } from "@/modules/messaging/copy";
 import { MIN_LEAD_MIN } from "@/modules/ranking/waves";
 import { resolveServicePrice } from "@/modules/appointments/pricing";
+import { extendEndsAt, extendPrice, resolveAddon } from "@/modules/appointments/addon";
 import { portalUrl } from "@/lib/urls";
 import { requestReview } from "@/modules/reviews/service";
 import { consumePackageCredit } from "@/modules/packages/service";
@@ -43,7 +44,14 @@ async function getTimezone(db: Db, organizationId: string) {
 export async function createAppointment(
   db: Db,
   organizationId: string,
-  input: { barberId: string; serviceId: string; customerId: string | null; startsAt: Date; status?: "scheduled" | "completed" },
+  input: {
+    barberId: string;
+    serviceId: string;
+    customerId: string | null;
+    startsAt: Date;
+    status?: "scheduled" | "completed";
+    addonServiceId?: string | null;
+  },
 ) {
   await assertBarber(db, organizationId, input.barberId);
   const service = await getService(db, organizationId, input.serviceId);
@@ -54,8 +62,9 @@ export async function createAppointment(
       .where(and(eq(customers.id, input.customerId), eq(customers.organizationId, organizationId)));
     if (!c) throw new DomainError("Cliente não encontrado");
   }
-  const endsAt = addMinutes(input.startsAt, service.durationMin);
-  const priceCents = resolveServicePrice(service, input.startsAt, await getTimezone(db, organizationId));
+  const addon = await resolveAddon(db, organizationId, input.addonServiceId);
+  const endsAt = extendEndsAt(addMinutes(input.startsAt, service.durationMin), addon);
+  const priceCents = extendPrice(resolveServicePrice(service, input.startsAt, await getTimezone(db, organizationId)), addon);
   try {
     return await db.transaction(async (tx) => {
       // Marcar por fora um horário que estava em campanha fecha a vaga.
@@ -85,6 +94,9 @@ export async function createAppointment(
           endsAt,
           priceCents,
           bufferMin: service.bufferMin,
+          addonServiceId: addon?.addonServiceId ?? null,
+          addonPriceCents: addon?.addonPriceCents ?? null,
+          addonDurationMin: addon?.addonDurationMin ?? null,
           status: input.status ?? "scheduled",
         })
         .returning();

@@ -1,4 +1,5 @@
 import { and, asc, eq, gt } from "drizzle-orm";
+import { PushSubscribeButton } from "@/components/push-subscribe-button";
 import { SubmitButton } from "@/components/submit-button";
 import { Alert, Badge, Card, CardHeader, Empty, Field, Input, PageHeader, Table, Td, Th } from "@/components/ui";
 import { db } from "@/db";
@@ -48,6 +49,12 @@ export default async function AccountPage({ searchParams }: PageProps<"/app/acco
               </label>
             )}
             <SubmitButton size="sm" variant="secondary" pendingText="Salvando…">Salvar</SubmitButton>
+            {process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && (
+              <div className="border-t border-slate-100 pt-4">
+                <PushSubscribeButton vapidPublicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY} />
+                <p className="mt-2 text-xs text-slate-500">Avisa quando uma vaga que era sua for preenchida — funciona mesmo com a aba fechada.</p>
+              </div>
+            )}
           </form>
         </Card>
 

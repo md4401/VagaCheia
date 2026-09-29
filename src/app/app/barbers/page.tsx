@@ -9,6 +9,7 @@ import { barbers, users } from "@/db/schema";
 import { formatPhone } from "@/lib/format";
 import { calendarFeedUrl } from "@/lib/urls";
 import { requireOwner } from "@/modules/auth/session";
+import { listLocations } from "@/modules/locations/service";
 import { addBarberAction, inviteBarberAction, toggleBarberAction, updateBarberAction } from "./actions";
 
 const DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -27,6 +28,11 @@ export default async function BarbersPage({ searchParams }: PageProps<"/app/barb
   const rows = await db.select().from(barbers).where(eq(barbers.organizationId, org.id)).orderBy(asc(barbers.name));
   const logins = await db.select({ barberId: users.barberId, email: users.email }).from(users).where(eq(users.organizationId, org.id));
   const loginByBarber = new Map(logins.filter((l) => l.barberId).map((l) => [l.barberId!, l.email]));
+  const orgLocations = await listLocations(db, org.id);
+  const locationName = new Map(orgLocations.map((l) => [l.id, l.name]));
+  const multiLocation = orgLocations.length > 1;
+  const filterLocation = typeof sp.location === "string" ? sp.location : "";
+  const visibleRows = filterLocation ? rows.filter((b) => b.locationId === filterLocation) : rows;
   return (
     <>
       <PageHeader
@@ -43,9 +49,21 @@ export default async function BarbersPage({ searchParams }: PageProps<"/app/barb
           </Alert>
         </div>
       )}
+      {multiLocation && (
+        <form className="mb-4 flex items-center gap-2 text-sm">
+          <label htmlFor="location" className="text-slate-500">Unidade</label>
+          <select id="location" name="location" defaultValue={filterLocation} className="h-9 rounded-lg border border-slate-200 px-2 text-sm">
+            <option value="">Todas</option>
+            {orgLocations.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          <SubmitButton size="sm" variant="secondary">Filtrar</SubmitButton>
+        </form>
+      )}
       <Card>
         <CardHeader
-          title={`${rows.length} barbeiros`}
+          title={`${visibleRows.length} barbeiros`}
           action={
             <form action={addBarberAction} className="flex flex-wrap gap-2">
               <Input name="name" placeholder="Nome" required className="w-40" />
@@ -57,7 +75,7 @@ export default async function BarbersPage({ searchParams }: PageProps<"/app/barb
         <Table>
           <thead><tr><Th>Barbeiro</Th><Th>WhatsApp</Th><Th>Comissão</Th><Th>Acesso ao app</Th><Th>Status</Th><Th /></tr></thead>
           <tbody>
-            {rows.map((b) => (
+            {visibleRows.map((b) => (
               <ExpandableRow
                 key={b.id}
                 colSpan={6}
@@ -84,7 +102,9 @@ export default async function BarbersPage({ searchParams }: PageProps<"/app/barb
                         </span>
                       )}
                     </span>
-                    <span className="tabular hidden text-xs text-slate-500 sm:inline">{b.commissionPercent}%</span>
+                    <span className="tabular hidden text-xs text-slate-500 sm:inline">
+                      {b.commissionPercent}%{multiLocation && b.locationId && <span className="ml-1 text-slate-400">· {locationName.get(b.locationId)}</span>}
+                    </span>
                     <span className="hidden text-xs sm:inline">
                       {loginByBarber.has(b.id) ? <span className="text-slate-600">{loginByBarber.get(b.id)}</span> : <span className="text-slate-400">sem acesso</span>}
                     </span>
@@ -114,6 +134,16 @@ export default async function BarbersPage({ searchParams }: PageProps<"/app/barb
                         <Field label="Meta mensal (R$)" hint="Opcional — aparece nos relatórios">
                           <Input name="monthlyGoalCents" inputMode="decimal" defaultValue={b.monthlyGoalCents ? (b.monthlyGoalCents / 100).toFixed(2) : ""} />
                         </Field>
+                        {multiLocation && (
+                          <Field label="Unidade">
+                            <select name="locationId" defaultValue={b.locationId ?? ""} className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm">
+                              <option value="">Organização inteira</option>
+                              {orgLocations.map((l) => (
+                                <option key={l.id} value={l.id}>{l.name}</option>
+                              ))}
+                            </select>
+                          </Field>
+                        )}
 
                         <div className="sm:col-span-2 border-t border-slate-200 pt-3">
                           <label className="flex items-center gap-2 text-xs font-medium text-slate-700">

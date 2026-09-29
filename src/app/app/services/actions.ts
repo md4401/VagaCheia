@@ -60,9 +60,20 @@ export async function updateServiceAction(form: FormData) {
       redirect("/app/services?error=Horário de pico inválido");
     }
   }
+  const locationId = str(form, "locationId");
   await db
     .update(services)
-    .set({ name, durationMin, priceCents, category: category || null, bufferMin, peakStartHour, peakEndHour, peakPriceCents })
+    .set({
+      name,
+      durationMin,
+      priceCents,
+      category: category || null,
+      bufferMin,
+      peakStartHour,
+      peakEndHour,
+      peakPriceCents,
+      locationId: locationId || null,
+    })
     .where(and(eq(services.id, id), eq(services.organizationId, org.id)));
   revalidatePath("/app/services");
 }

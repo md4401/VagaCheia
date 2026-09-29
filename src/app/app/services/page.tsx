@@ -7,22 +7,40 @@ import { db } from "@/db";
 import { services } from "@/db/schema";
 import { formatMoney } from "@/lib/format";
 import { requireOwner } from "@/modules/auth/session";
+import { listLocations } from "@/modules/locations/service";
 import { addServiceAction, duplicateServiceAction, moveServiceAction, toggleServiceAction, updateServiceAction } from "./actions";
 
 export default async function ServicesPage({ searchParams }: PageProps<"/app/services">) {
   const { org } = await requireOwner();
   const sp = await searchParams;
   const rows = await db.select().from(services).where(eq(services.organizationId, org.id)).orderBy(asc(services.sortOrder), asc(services.name));
+  const orgLocations = await listLocations(db, org.id);
+  const locationName = new Map(orgLocations.map((l) => [l.id, l.name]));
+  const multiLocation = orgLocations.length > 1;
+  const filterLocation = typeof sp.location === "string" ? sp.location : "";
+  const visibleRows = filterLocation ? rows.filter((s) => s.locationId === filterLocation) : rows;
   return (
     <>
       <PageHeader title="Serviços" description="Duração e preço definem o tamanho da vaga e a receita recuperada." />
       {typeof sp.error === "string" && <div className="mb-4"><Alert>{sp.error}</Alert></div>}
+      {multiLocation && (
+        <form className="mb-4 flex items-center gap-2 text-sm">
+          <label htmlFor="location" className="text-slate-500">Unidade</label>
+          <select id="location" name="location" defaultValue={filterLocation} className="h-9 rounded-lg border border-slate-200 px-2 text-sm">
+            <option value="">Todas</option>
+            {orgLocations.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          <SubmitButton size="sm" variant="secondary">Filtrar</SubmitButton>
+        </form>
+      )}
       <div className="grid max-w-4xl gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <Table>
             <thead><tr><Th /><Th>Serviço</Th><Th>Duração</Th><Th>Preço</Th><Th>Status</Th><Th /></tr></thead>
             <tbody>
-              {rows.map((s, i) => (
+              {visibleRows.map((s, i) => (
                 <ExpandableRow
                   key={s.id}
                   colSpan={6}
@@ -40,7 +58,7 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
                         <form action={moveServiceAction}>
                           <input type="hidden" name="id" value={s.id} />
                           <input type="hidden" name="direction" value="down" />
-                          <button type="submit" disabled={i === rows.length - 1} className="text-slate-400 hover:text-slate-900 disabled:opacity-20" aria-label="Mover para baixo">
+                          <button type="submit" disabled={i === visibleRows.length - 1} className="text-slate-400 hover:text-slate-900 disabled:opacity-20" aria-label="Mover para baixo">
                             <ChevronDown className="size-3.5" />
                           </button>
                         </form>
@@ -48,6 +66,7 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
                       <span className="min-w-0">
                         <span className="font-medium text-slate-900">{s.name}</span>
                         {s.category && <span className="ml-1.5 text-xs text-slate-400">· {s.category}</span>}
+                        {multiLocation && s.locationId && <span className="ml-1.5 text-xs text-slate-400">· {locationName.get(s.locationId)}</span>}
                       </span>
                       <span className="tabular w-20">
                         {s.durationMin} min
@@ -108,6 +127,16 @@ export default async function ServicesPage({ searchParams }: PageProps<"/app/ser
                               </Field>
                             </div>
                           </div>
+                          {multiLocation && (
+                            <Field label="Unidade">
+                              <select name="locationId" defaultValue={s.locationId ?? ""} className="h-11 w-40 rounded-lg border border-slate-200 px-3 text-sm">
+                                <option value="">Organização inteira</option>
+                                {orgLocations.map((l) => (
+                                  <option key={l.id} value={l.id}>{l.name}</option>
+                                ))}
+                              </select>
+                            </Field>
+                          )}
                           <SubmitButton pendingText="Salvando…" variant="secondary">Salvar</SubmitButton>
                         </form>
                       </div>
