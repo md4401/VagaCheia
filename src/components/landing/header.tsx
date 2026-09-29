@@ -64,7 +64,7 @@ export function LandingHeader() {
           </Link>
           <Link
             href="/signup"
-            className="rounded-full bg-brass px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-ink shadow-sm transition-transform hover:scale-105 lg:px-5"
+            className="rounded-full bg-blue px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-paper shadow-sm transition-transform hover:scale-105 lg:px-5"
           >
             Testar grátis
           </Link>
@@ -109,7 +109,7 @@ export function LandingHeader() {
                 </Link>
                 <Link
                   href="/signup"
-                  className="rounded-full bg-brass px-5 py-3 text-center text-base font-semibold text-ink"
+                  className="rounded-full bg-blue px-5 py-3 text-center text-base font-semibold text-paper"
                 >
                   Testar 30 dias grátis
                 </Link>

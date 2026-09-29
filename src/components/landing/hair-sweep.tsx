@@ -75,8 +75,8 @@ export function HairSweep() {
         style={{ transformOrigin: "50% 90%" }}
       >
         <line x1="30" y1="0" x2="12" y2="58" stroke="#8a5a2b" strokeWidth={4} strokeLinecap="round" />
-        <path d="M4 58 L20 58 L24 86 L0 86 Z" fill="#c89b3c" opacity={0.9} />
-        <path d="M2 60 L22 60 M0 68 L24 68 M-1 76 L25 76" stroke="#17140f" strokeWidth={1.2} opacity={0.35} />
+        <path d="M4 58 L20 58 L24 86 L0 86 Z" fill="var(--color-blue)" opacity={0.9} />
+        <path d="M2 60 L22 60 M0 68 L24 68 M-1 76 L25 76" stroke="var(--color-ink)" strokeWidth={1.2} opacity={0.35} />
       </motion.svg>
 
       <p className="absolute right-6 bottom-6 max-w-40 text-right text-xs text-paper/40 sm:right-10 sm:bottom-8">

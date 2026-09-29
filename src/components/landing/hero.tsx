@@ -25,7 +25,7 @@ export function Hero({ salesWhatsapp }: { salesWhatsapp?: string }) {
       {/* Glow ambiente atrás do mockup — sutil, não decorativo demais. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute top-1/4 right-[-10%] size-[36rem] rounded-full bg-brass/20 blur-[120px] lg:right-[5%]"
+        className="pointer-events-none absolute top-1/4 right-[-10%] size-[36rem] rounded-full bg-blue/20 blur-[120px] lg:right-[5%]"
       />
       <div
         aria-hidden
@@ -42,11 +42,11 @@ export function Hero({ salesWhatsapp }: { salesWhatsapp?: string }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: "easeOut" }}
         >
-          <span className="inline-flex items-center gap-2 rounded-full border border-brass/30 bg-brass/10 px-4 py-1.5 text-xs font-semibold tracking-wide text-brass uppercase">
+          <span className="inline-flex items-center gap-2 rounded-full border border-blue/30 bg-blue/10 px-4 py-1.5 text-xs font-semibold tracking-wide text-blue uppercase">
             <Scissors className="size-3.5" /> Toda vaga vazia é dinheiro
           </span>
           <h1 className="mt-6 max-w-xl font-display text-4xl leading-[1.08] font-medium text-balance text-paper sm:text-5xl lg:text-6xl">
-            Sua agenda furada vira faturamento <span className="italic text-brass">antes do fim do dia.</span>
+            Sua agenda furada vira faturamento <span className="italic text-blue">antes do fim do dia.</span>
           </h1>
           <p className="mt-6 max-w-lg text-base leading-relaxed text-paper/70 sm:text-lg">
             Quando um cliente cancela, o VagaCheia acha na hora quem tem mais chance de aceitar aquele horário
@@ -55,7 +55,7 @@ export function Hero({ salesWhatsapp }: { salesWhatsapp?: string }) {
           <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
             <Link
               href="/signup"
-              className="inline-flex h-13 items-center justify-center gap-2 rounded-full bg-brass px-7 text-base font-semibold text-ink shadow-[0_8px_30px_-8px_rgba(200,155,60,0.6)] transition-transform hover:scale-[1.03] sm:h-14"
+              className="inline-flex h-13 items-center justify-center gap-2 rounded-full bg-blue px-7 text-base font-semibold text-paper shadow-[0_8px_30px_-8px_rgba(29,78,216,0.55)] transition-transform hover:scale-[1.03] sm:h-14"
             >
               Testar 30 dias grátis <ArrowRight className="size-4" />
             </Link>

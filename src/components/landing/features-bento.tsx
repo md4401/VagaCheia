@@ -42,7 +42,7 @@ export function FeaturesBento() {
           transition={{ duration: 0.5 }}
           className="max-w-xl"
         >
-          <span className="text-xs font-semibold tracking-widest text-brass uppercase">Recursos</span>
+          <span className="text-xs font-semibold tracking-widest text-blue uppercase">Recursos</span>
           <h2 className="mt-3 font-display text-3xl font-medium text-paper sm:text-4xl">
             Tudo que uma barbearia precisa para não perder horário.
           </h2>
@@ -97,7 +97,7 @@ export function FeaturesBento() {
               transition={{ duration: 0.5, delay: i * 0.08 }}
               className="rounded-3xl border border-paper/10 bg-ink-soft p-6 lg:row-span-1"
             >
-              <span className="flex size-10 items-center justify-center rounded-xl bg-brass/15 text-brass">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-blue/15 text-blue">
                 <f.icon className="size-5" />
               </span>
               <h3 className="mt-4 font-medium text-paper">{f.title}</h3>
@@ -114,7 +114,7 @@ export function FeaturesBento() {
               transition={{ duration: 0.5, delay: i * 0.08 }}
               className="rounded-3xl border border-paper/10 bg-ink-soft p-6"
             >
-              <span className="flex size-10 items-center justify-center rounded-xl bg-brass/15 text-brass">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-blue/15 text-blue">
                 <f.icon className="size-5" />
               </span>
               <h3 className="mt-4 font-medium text-paper">{f.title}</h3>

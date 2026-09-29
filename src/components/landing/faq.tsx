@@ -36,7 +36,7 @@ export function Faq() {
           viewport={{ once: true, margin: "-15% 0px" }}
           transition={{ duration: 0.5 }}
         >
-          <span className="text-xs font-semibold tracking-widest text-brass uppercase">Perguntas</span>
+          <span className="text-xs font-semibold tracking-widest text-blue uppercase">Perguntas</span>
           <h2 className="mt-3 font-display text-3xl font-medium text-ink sm:text-4xl">O que os donos de barbearia mais perguntam.</h2>
         </motion.div>
 

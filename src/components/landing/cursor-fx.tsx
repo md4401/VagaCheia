@@ -78,7 +78,7 @@ export function CursorFx() {
     <div aria-hidden className="pointer-events-none fixed inset-0 z-40">
       <motion.div
         style={{ x: springX, y: springY }}
-        className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 text-brass/60"
+        className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 text-blue/60"
       >
         <Scissors className="size-5 -rotate-45" />
       </motion.div>

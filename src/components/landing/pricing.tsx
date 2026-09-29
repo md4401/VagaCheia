@@ -52,7 +52,7 @@ export function Pricing() {
           transition={{ duration: 0.5 }}
           className="mx-auto max-w-xl text-center"
         >
-          <span className="text-xs font-semibold tracking-widest text-brass uppercase">Preços</span>
+          <span className="text-xs font-semibold tracking-widest text-blue uppercase">Preços</span>
           <h2 className="mt-3 font-display text-3xl font-medium text-ink sm:text-4xl">Um plano para cada tamanho de barbearia.</h2>
           <p className="mt-4 text-base text-landing-text/75">
             Sem fidelidade, sem letra miúda. Todos os planos começam com 30 dias grátis, sem cartão de crédito.
@@ -74,7 +74,7 @@ export function Pricing() {
               } ${plan.key === "business" ? "sm:col-span-2 lg:col-span-1" : ""}`}
             >
               {plan.highlight && (
-                <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-brass px-3 py-1 text-xs font-semibold text-ink">
+                <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-blue px-3 py-1 text-xs font-semibold text-paper">
                   Mais escolhido
                 </span>
               )}
@@ -87,7 +87,7 @@ export function Pricing() {
               <ul className={`mt-6 flex-1 space-y-3 text-sm ${plan.highlight ? "text-paper/80" : "text-landing-text/80"}`}>
                 {plan.features.map((f) => (
                   <li key={f} className="flex gap-2.5">
-                    <Check className={`mt-0.5 size-4 shrink-0 ${plan.highlight ? "text-brass" : "text-whats-green"}`} />
+                    <Check className={`mt-0.5 size-4 shrink-0 ${plan.highlight ? "text-blue" : "text-whats-green"}`} />
                     {f}
                   </li>
                 ))}
@@ -95,7 +95,7 @@ export function Pricing() {
               <Link
                 href="/signup"
                 className={`mt-7 flex h-12 items-center justify-center rounded-full text-sm font-semibold transition-transform hover:scale-[1.02] ${
-                  plan.highlight ? "bg-brass text-ink" : "bg-ink text-paper"
+                  plan.highlight ? "bg-blue text-paper" : "bg-ink text-paper"
                 }`}
               >
                 Testar 30 dias grátis

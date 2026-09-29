@@ -32,7 +32,7 @@ export function HowItWorks() {
           transition={{ duration: 0.5 }}
           className="max-w-xl"
         >
-          <span className="text-xs font-semibold tracking-widest text-brass uppercase">Como funciona</span>
+          <span className="text-xs font-semibold tracking-widest text-blue uppercase">Como funciona</span>
           <h2 className="mt-3 font-display text-3xl font-medium text-ink sm:text-4xl">
             Da vaga vazia ao horário reservado, em três passos.
           </h2>
@@ -52,7 +52,7 @@ export function HowItWorks() {
               <div className="relative z-10 flex size-16 items-center justify-center rounded-full border-4 border-paper bg-ink text-paper shadow-md">
                 <step.icon className="size-6" />
               </div>
-              <span className="mt-5 block font-data text-sm text-brass">0{i + 1}</span>
+              <span className="mt-5 block font-data text-sm text-blue">0{i + 1}</span>
               <h3 className="mt-1.5 font-display text-xl font-medium text-ink">{step.title}</h3>
               <p className="mt-2.5 text-sm leading-relaxed text-landing-text/80">{step.text}</p>
             </motion.div>

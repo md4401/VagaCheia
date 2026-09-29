@@ -10,7 +10,7 @@ export function FinalCta({ salesWhatsapp }: { salesWhatsapp?: string }) {
       <div aria-hidden className="barber-pole absolute inset-x-0 top-0 h-1.5" />
       <div
         aria-hidden
-        className="pointer-events-none absolute top-1/2 left-1/2 size-[40rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brass/10 blur-[140px]"
+        className="pointer-events-none absolute top-1/2 left-1/2 size-[40rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue/10 blur-[140px]"
       />
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -20,7 +20,7 @@ export function FinalCta({ salesWhatsapp }: { salesWhatsapp?: string }) {
         className="relative mx-auto max-w-2xl px-5 text-center sm:px-6"
       >
         <h2 className="font-display text-3xl leading-tight font-medium text-balance text-paper sm:text-4xl lg:text-5xl">
-          Pare de deixar horário vazio virar <span className="italic text-brass">prejuízo silencioso.</span>
+          Pare de deixar horário vazio virar <span className="italic text-blue">prejuízo silencioso.</span>
         </h2>
         <p className="mt-5 text-base text-paper/65 sm:text-lg">
           30 dias grátis, sem cartão de crédito. Configura em minutos, no WhatsApp que sua barbearia já usa.
@@ -28,7 +28,7 @@ export function FinalCta({ salesWhatsapp }: { salesWhatsapp?: string }) {
         <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link
             href="/signup"
-            className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-brass px-8 text-base font-semibold text-ink shadow-[0_8px_30px_-8px_rgba(200,155,60,0.6)] transition-transform hover:scale-[1.03] sm:w-auto"
+            className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-blue px-8 text-base font-semibold text-paper shadow-[0_8px_30px_-8px_rgba(29,78,216,0.55)] transition-transform hover:scale-[1.03] sm:w-auto"
           >
             Testar 30 dias grátis <ArrowRight className="size-4" />
           </Link>

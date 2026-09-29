@@ -21,7 +21,7 @@ export function RoiSection() {
           viewport={{ once: true, margin: "-15% 0px" }}
           transition={{ duration: 0.5 }}
         >
-          <span className="text-xs font-semibold tracking-widest text-brass uppercase">Por que funciona</span>
+          <span className="text-xs font-semibold tracking-widest text-blue uppercase">Por que funciona</span>
           <h2 className="mt-3 font-display text-3xl font-medium text-ink sm:text-4xl">
             Vaga vazia não avisa que virou prejuízo.
           </h2>
