@@ -46,8 +46,18 @@ export async function listNotifications(db: Db, organizationId: string, barberId
       ${barberFilter}
     ORDER BY e.created_at DESC
     LIMIT 30
-  `)) as unknown as NotificationRow[];
-  return rows;
+  `)) as unknown as (Omit<NotificationRow, "created_at" | "slot_starts_at" | "appt_starts_at"> & {
+    created_at: string;
+    slot_starts_at: string | null;
+    appt_starts_at: string | null;
+  })[];
+  // db.execute (raw sql) devolve timestamps como string, não Date.
+  return rows.map((r) => ({
+    ...r,
+    created_at: new Date(r.created_at),
+    slot_starts_at: r.slot_starts_at ? new Date(r.slot_starts_at) : null,
+    appt_starts_at: r.appt_starts_at ? new Date(r.appt_starts_at) : null,
+  }));
 }
 
 export function notificationMessage(row: NotificationRow) {
