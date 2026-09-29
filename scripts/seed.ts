@@ -1,6 +1,11 @@
 // Popula uma barbearia de demonstração com 6 meses de histórico.
 // Login: demo@vagacheia.com / demo1234 (dono) · lucas@vagacheia.com / demo1234 (barbeiro)
 import "dotenv/config";
+
+if (process.env.NODE_ENV === "production") {
+  console.error("db:seed não roda com NODE_ENV=production — credenciais de demo não podem existir em produção.");
+  process.exit(1);
+}
 import { sql as rawSql } from "drizzle-orm";
 import { db, sql } from "../src/db";
 import {

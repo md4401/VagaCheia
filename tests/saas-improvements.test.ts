@@ -1,12 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
-import { auditLog, messages, subscriptions, users } from "@/db/schema";
+import { auditLog, customerPackageSubscriptions, messages, subscriptions, users } from "@/db/schema";
 import { createVerificationToken, verifyEmailToken } from "@/modules/auth/email-verification";
 import { logAudit } from "@/modules/audit/log";
 import { sendTrialReminders } from "@/modules/email/trial-reminder";
 import { whatsappLooksBroken } from "@/modules/messaging/health";
-import { makeShop, resetDb, sp } from "./fixtures";
+import { cancelPackageSubscription } from "@/modules/packages/billing";
+import { makeCustomer, makeShop, resetDb, sp } from "./fixtures";
 
 const NOW = sp(2026, 9, 25, 13, 0);
 const DAY_MS = 86_400_000;
@@ -141,5 +142,36 @@ describe("log de auditoria", () => {
         entityType: "barber",
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("cobrança recorrente de pacote — isolamento por organização", () => {
+  it("não cancela a assinatura de outra barbearia (achado de auditoria de segurança)", async () => {
+    const shopA = await makeShop();
+    const shopB = await makeShop();
+    const customerB = await makeCustomer(shopB.org.id, "Cliente B");
+    const [sub] = await db
+      .insert(customerPackageSubscriptions)
+      .values({
+        organizationId: shopB.org.id,
+        customerId: customerB.id,
+        totalCuts: 4,
+        priceCents: 12000,
+        payerEmail: "cliente-b@example.com",
+        status: "active",
+        provider: "dev",
+      })
+      .returning();
+
+    // Dono da barbearia A tenta cancelar uma assinatura que pertence à barbearia B.
+    await cancelPackageSubscription(db, shopA.org.id, sub.id);
+
+    const [after] = await db.select().from(customerPackageSubscriptions).where(eq(customerPackageSubscriptions.id, sub.id));
+    expect(after.status).toBe("active"); // continua ativa: o cancelamento cross-tenant foi ignorado
+
+    // O dono legítimo (barbearia B) consegue cancelar normalmente.
+    await cancelPackageSubscription(db, shopB.org.id, sub.id);
+    const [afterOwn] = await db.select().from(customerPackageSubscriptions).where(eq(customerPackageSubscriptions.id, sub.id));
+    expect(afterOwn.status).toBe("cancelled");
   });
 });

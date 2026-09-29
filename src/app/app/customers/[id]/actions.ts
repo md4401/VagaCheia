@@ -92,10 +92,10 @@ export async function startPackageBillingAction(form: FormData) {
 }
 
 export async function cancelPackageBillingAction(form: FormData) {
-  await requireOwner();
+  const { org } = await requireOwner();
   const customerId = str(form, "customerId");
   const subscriptionId = str(form, "subscriptionId");
-  await cancelPackageSubscription(db, subscriptionId);
+  await cancelPackageSubscription(db, org.id, subscriptionId);
   revalidatePath(`/app/customers/${customerId}`);
   redirect(`/app/customers/${customerId}`);
 }

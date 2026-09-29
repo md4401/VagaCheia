@@ -7,7 +7,7 @@ import type { Db, DbOrTx } from "@/db";
 import { customerPackages } from "@/db/schema";
 
 export async function sellPackage(
-  db: Db,
+  db: DbOrTx,
   organizationId: string,
   input: { customerId: string; totalCuts: number; priceCents: number; expiresAt: Date | null },
 ) {

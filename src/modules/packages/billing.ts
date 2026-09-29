@@ -2,7 +2,7 @@
 // barbearia). Espelha src/modules/billing/service.ts + mercadopago.ts, mas
 // mantém tabela e external_reference próprios (prefixo "pkg:") para não se
 // misturar com a assinatura de plano da barbearia.
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
 import { customerPackageSubscriptions, type SubscriptionStatus } from "@/db/schema";
 import { cancelPreapproval, createCustomerPackagePreapproval, mercadoPagoEnabled } from "@/modules/billing/mercadopago";
@@ -61,11 +61,11 @@ export async function startPackageSubscription(
   return { initPoint: pre.init_point };
 }
 
-export async function cancelPackageSubscription(db: Db, subscriptionId: string) {
+export async function cancelPackageSubscription(db: Db, organizationId: string, subscriptionId: string) {
   const [sub] = await db
     .select()
     .from(customerPackageSubscriptions)
-    .where(eq(customerPackageSubscriptions.id, subscriptionId));
+    .where(and(eq(customerPackageSubscriptions.id, subscriptionId), eq(customerPackageSubscriptions.organizationId, organizationId)));
   if (!sub) return;
   if (sub.provider === "mercadopago" && sub.providerSubscriptionId) {
     await cancelPreapproval(sub.providerSubscriptionId);
@@ -88,28 +88,35 @@ export async function applyPackagePayment(
   status: SubscriptionStatus,
   nextPaymentDate: string | null,
 ) {
-  const [sub] = await db
-    .select()
-    .from(customerPackageSubscriptions)
-    .where(eq(customerPackageSubscriptions.id, subscriptionId));
-  if (!sub) return;
+  // Lock a linha da assinatura durante todo o ciclo leitura->decisão->escrita:
+  // sem isso, duas entregas quase simultâneas do webhook (comum em retries do
+  // Mercado Pago) poderiam ambas ler "período novo" antes de qualquer uma
+  // escrever, e creditar o pacote em dobro.
+  await db.transaction(async (tx) => {
+    const [sub] = await tx
+      .select()
+      .from(customerPackageSubscriptions)
+      .where(eq(customerPackageSubscriptions.id, subscriptionId))
+      .for("update");
+    if (!sub) return;
 
-  const newPeriodEnd = nextPaymentDate ? new Date(nextPaymentDate) : null;
-  const isNewPeriod =
-    status === "active" &&
-    (!sub.currentPeriodEnd || (newPeriodEnd && newPeriodEnd.getTime() !== sub.currentPeriodEnd.getTime()));
+    const newPeriodEnd = nextPaymentDate ? new Date(nextPaymentDate) : null;
+    const isNewPeriod =
+      status === "active" &&
+      (!sub.currentPeriodEnd || (newPeriodEnd && newPeriodEnd.getTime() !== sub.currentPeriodEnd.getTime()));
 
-  await db
-    .update(customerPackageSubscriptions)
-    .set({ status, currentPeriodEnd: newPeriodEnd, updatedAt: new Date() })
-    .where(eq(customerPackageSubscriptions.id, subscriptionId));
+    await tx
+      .update(customerPackageSubscriptions)
+      .set({ status, currentPeriodEnd: newPeriodEnd, updatedAt: new Date() })
+      .where(eq(customerPackageSubscriptions.id, subscriptionId));
 
-  if (isNewPeriod) {
-    await sellPackage(db, sub.organizationId, {
-      customerId: sub.customerId,
-      totalCuts: sub.totalCuts,
-      priceCents: sub.priceCents,
-      expiresAt: newPeriodEnd,
-    });
-  }
+    if (isNewPeriod) {
+      await sellPackage(tx, sub.organizationId, {
+        customerId: sub.customerId,
+        totalCuts: sub.totalCuts,
+        priceCents: sub.priceCents,
+        expiresAt: newPeriodEnd,
+      });
+    }
+  });
 }
