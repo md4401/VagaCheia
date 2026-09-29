@@ -99,12 +99,12 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
           </p>
         )}
         {showUnverifiedBanner && (
-          <p className="mb-4 rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-700">
+          <div className="mb-4 rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-700">
             Confirme seu e-mail ({user.email}) para garantir que avisos importantes cheguem até você.{" "}
             <form action={resendVerificationAction} className="inline">
               <SubmitLink pendingText="Enviando…" className="font-medium underline">Reenviar confirmação</SubmitLink>
             </form>
-          </p>
+          </div>
         )}
         {children}
       </main>
