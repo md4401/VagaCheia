@@ -21,7 +21,10 @@ type Row = {
   median_gap: number | null;
   offers: number;
   accepted: number;
+  total_count: number;
 };
+
+const PAGE_SIZE = 50;
 
 const SORTS: Record<string, ReturnType<typeof sql>> = {
   name: sql`c.name ASC`,
@@ -44,36 +47,45 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
   const like = `%${q}%`;
   const filter = typeof sp.filter === "string" ? sp.filter : "";
   const sort = typeof sp.sort === "string" && sp.sort in SORTS ? sp.sort : "name";
-  const allRows = (await db.execute(sql`
+  const page = Math.max(1, Number(sp.page) || 1);
+  const offset = (page - 1) * PAGE_SIZE;
+  // "Sumidos" (LAPSED_AFTER_DAYS=45 ou 1.3x o ciclo — mesma regra de classifyRecovery)
+  // vira condição de SQL aqui, senão a paginação ficaria errada: filtrar em JS
+  // só funcionaria dentro da página já trazida, escondendo o resto.
+  const rows = (await db.execute(sql`
     WITH visits AS (
       SELECT customer_id, starts_at,
              extract(epoch FROM starts_at - lag(starts_at) OVER (PARTITION BY customer_id ORDER BY starts_at)) / 86400 AS gap
       FROM appointments
       WHERE organization_id = ${org.id} AND status = 'completed' AND customer_id IS NOT NULL
+    ),
+    base AS (
+      SELECT c.id, c.name, c.phone, c.opted_in, c.opted_out_at, c.birthday,
+             (SELECT count(*) FROM visits v WHERE v.customer_id = c.id)::int AS visits,
+             (SELECT max(starts_at) FROM visits v WHERE v.customer_id = c.id) AS last_visit,
+             (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY gap) FROM visits v WHERE v.customer_id = c.id AND gap IS NOT NULL) AS median_gap,
+             (SELECT count(*) FROM offers o WHERE o.customer_id = c.id)::int AS offers,
+             (SELECT count(*) FROM offers o WHERE o.customer_id = c.id AND o.status = 'accepted')::int AS accepted
+      FROM customers c
+      WHERE c.organization_id = ${org.id} AND c.deleted_at IS NULL
+        AND (${q} = '' OR c.name ILIKE ${like} OR c.phone LIKE ${like})
+        AND (${filter} <> 'sem-optin' OR NOT c.opted_in)
+        AND (${filter} <> 'aniversariantes' OR extract(month FROM c.birthday) = extract(month FROM now()))
     )
-    SELECT c.id, c.name, c.phone, c.opted_in, c.opted_out_at, c.birthday,
-           (SELECT count(*) FROM visits v WHERE v.customer_id = c.id)::int AS visits,
-           (SELECT max(starts_at) FROM visits v WHERE v.customer_id = c.id) AS last_visit,
-           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY gap) FROM visits v WHERE v.customer_id = c.id AND gap IS NOT NULL) AS median_gap,
-           (SELECT count(*) FROM offers o WHERE o.customer_id = c.id)::int AS offers,
-           (SELECT count(*) FROM offers o WHERE o.customer_id = c.id AND o.status = 'accepted')::int AS accepted
-    FROM customers c
-    WHERE c.organization_id = ${org.id} AND c.deleted_at IS NULL
-      AND (${q} = '' OR c.name ILIKE ${like} OR c.phone LIKE ${like})
-      AND (${filter} <> 'sem-optin' OR NOT c.opted_in)
-      AND (${filter} <> 'aniversariantes' OR extract(month FROM c.birthday) = extract(month FROM now()))
+    SELECT *, count(*) OVER()::int AS total_count
+    FROM base
+    WHERE ${filter} <> 'sumidos' OR (
+      visits > 0 AND (
+        extract(epoch FROM now() - last_visit) / 86400 >= 45
+        OR extract(epoch FROM now() - last_visit) / 86400 / COALESCE(median_gap, 30) >= 1.3
+      )
+    )
     ORDER BY ${SORTS[sort]}
-    LIMIT 200`)) as unknown as Row[];
+    LIMIT ${PAGE_SIZE} OFFSET ${offset}`)) as unknown as Row[];
 
   const now = new Date().getTime();
-  // "Sumidos" depende do padrão de visitas do cliente (calculado em JS); aplicado após o limite de 200.
-  const rows =
-    filter === "sumidos"
-      ? allRows.filter((c) => {
-          const daysSince = c.last_visit ? (now - new Date(c.last_visit).getTime()) / 86_400_000 : null;
-          return c.visits > 0 && classifyRecovery({ visits: c.visits, avgIntervalDays: c.median_gap, daysSinceLast: daysSince }) === "reactivation";
-        })
-      : allRows;
+  const filteredTotal = rows[0]?.total_count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / PAGE_SIZE));
 
   const [{ total, optedIn }] = (await db.execute(sql`
     SELECT count(*)::int AS total, count(*) FILTER (WHERE opted_in)::int AS "optedIn"
@@ -86,6 +98,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
       {label}
     </Link>
   );
+  const pageLink = (p: number) => `/app/customers${qs({ page: String(p) })}`;
 
   return (
     <>
@@ -196,6 +209,25 @@ export default async function CustomersPage({ searchParams }: PageProps<"/app/cu
               })}
             </tbody>
           </Table>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm text-slate-500 sm:px-5">
+              <span>
+                Página {page} de {totalPages} · {filteredTotal} {filteredTotal === 1 ? "cliente" : "clientes"}
+              </span>
+              <div className="flex gap-2">
+                {page > 1 && (
+                  <Link href={pageLink(page - 1)} className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50">
+                    ← Anterior
+                  </Link>
+                )}
+                {page < totalPages && (
+                  <Link href={pageLink(page + 1)} className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50">
+                    Próxima →
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
         </Card>
 
         <div className="space-y-6">

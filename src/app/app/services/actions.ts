@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { services } from "@/db/schema";
 import { str } from "@/lib/actions";
 import { requireOwner } from "@/modules/auth/session";
+import { logAudit } from "@/modules/audit/log";
 
 export async function addServiceAction(form: FormData) {
   const { org } = await requireOwner();
@@ -28,7 +29,7 @@ export async function addServiceAction(form: FormData) {
 }
 
 export async function updateServiceAction(form: FormData) {
-  const { org } = await requireOwner();
+  const { org, user } = await requireOwner();
   const id = str(form, "id");
   const name = str(form, "name");
   const durationMin = Number(str(form, "duration"));
@@ -61,6 +62,7 @@ export async function updateServiceAction(form: FormData) {
     }
   }
   const locationId = str(form, "locationId");
+  const [before] = await db.select({ priceCents: services.priceCents }).from(services).where(and(eq(services.id, id), eq(services.organizationId, org.id)));
   await db
     .update(services)
     .set({
@@ -75,6 +77,16 @@ export async function updateServiceAction(form: FormData) {
       locationId: locationId || null,
     })
     .where(and(eq(services.id, id), eq(services.organizationId, org.id)));
+  if (before && before.priceCents !== priceCents) {
+    await logAudit(db, {
+      organizationId: org.id,
+      userId: user.id,
+      action: "service.price_changed",
+      entityType: "service",
+      entityId: id,
+      metadata: { from: before.priceCents, to: priceCents },
+    });
+  }
   revalidatePath("/app/services");
 }
 

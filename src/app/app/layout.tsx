@@ -1,13 +1,15 @@
 import { LogOut, Scissors, UserCog } from "lucide-react";
 import Link from "next/link";
-import { logout } from "@/app/(auth)/actions";
+import { logout, resendVerificationAction } from "@/app/(auth)/actions";
 import { AnalyticsIdentify } from "@/components/analytics-identify";
 import { MobileNav, Nav, NavRail } from "@/components/nav";
+import { SubmitLink } from "@/components/submit-button";
 import { devInboxEnabled } from "@/lib/dev";
 import { db } from "@/db";
 import { requireUser } from "@/modules/auth/session";
 import { isEntitled, trialDaysLeft } from "@/modules/billing/plans";
 import { getSubscription } from "@/modules/billing/service";
+import { whatsappLooksBroken } from "@/modules/messaging/health";
 import { unreadNotificationCount } from "@/modules/notifications/service";
 
 export default async function AppLayout({ children }: LayoutProps<"/app">) {
@@ -17,6 +19,8 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
   const paused = !isEntitled(sub, now);
   const trialLeft = sub && sub.status !== "active" && sub.trialEndsAt > now ? trialDaysLeft(sub, now) : null;
   const unreadCount = await unreadNotificationCount(db, org.id, user.barberId, user.notificationsSeenAt);
+  const showUnverifiedBanner = user.role === "owner" && !user.emailVerifiedAt;
+  const showWhatsAppBanner = user.role === "owner" && (await whatsappLooksBroken(db, org.id));
   const navProps = { role: user.role, hasBarber: Boolean(user.barberId), showDevInbox: devInboxEnabled(), unreadCount };
   const roleLabel = user.role === "barber" ? "Barbeiro" : "Dono(a)";
 
@@ -81,12 +85,26 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
         {user.role === "owner" && (paused || (trialLeft !== null && trialLeft <= 7)) && (
           <Link
             href="/app/billing"
-            className={`mb-6 block rounded-lg px-4 py-3 text-sm ${paused ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}
+            className={`mb-4 block rounded-lg px-4 py-3 text-sm ${paused ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}
           >
             {paused
               ? "Seu teste terminou e as campanhas estão pausadas. Escolha um plano para voltar a recuperar horários →"
               : `Faltam ${trialLeft} dias de teste grátis. Escolha um plano para não pausar as campanhas →`}
           </Link>
+        )}
+        {showWhatsAppBanner && (
+          <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+            As últimas mensagens de WhatsApp não saíram. Confira a conexão em{" "}
+            <Link href="/app/settings#integracoes" className="underline">Configurações</Link>.
+          </p>
+        )}
+        {showUnverifiedBanner && (
+          <p className="mb-4 rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-700">
+            Confirme seu e-mail ({user.email}) para garantir que avisos importantes cheguem até você.{" "}
+            <form action={resendVerificationAction} className="inline">
+              <SubmitLink pendingText="Enviando…" className="font-medium underline">Reenviar confirmação</SubmitLink>
+            </form>
+          </p>
         )}
         {children}
       </main>

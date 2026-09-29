@@ -20,6 +20,31 @@ ${button(`${appUrl()}/app`, "Abrir o painel")}`,
   };
 }
 
+export function verifyEmailEmail(to: string, token: string): Email {
+  return {
+    to,
+    subject: "Confirme seu e-mail no VagaCheia",
+    html: layout(
+      "Confirme seu e-mail",
+      `<p style="line-height:1.6">Um último passo: confirme que este é mesmo o seu e-mail. É por ele que os convites de barbeiro, o aviso de fim de teste e a recuperação de senha chegam.</p>
+${button(`${appUrl()}/verify/${encodeURIComponent(token)}`, "Confirmar e-mail")}
+<p style="margin-top:24px;color:#64748b;font-size:13px;line-height:1.6">O link vale por 24 horas. Se não foi você que criou a conta, ignore este e-mail.</p>`,
+    ),
+  };
+}
+
+export function trialReminderEmail(to: string[], shopName: string, daysLeft: number): Email {
+  return {
+    to,
+    subject: daysLeft <= 1 ? "Seu teste grátis termina amanhã" : `Faltam ${daysLeft} dias do seu teste grátis`,
+    html: layout(
+      "Seu teste grátis está acabando",
+      `<p style="line-height:1.6">${daysLeft <= 1 ? "Amanhã" : `Em ${daysLeft} dias`} o teste grátis da ${esc(shopName)} termina. Sem um plano ativo, as campanhas de recuperação de vaga pausam automaticamente — o resto do painel continua funcionando.</p>
+${button(`${appUrl()}/app/billing`, "Escolher um plano")}`,
+    ),
+  };
+}
+
 export function barberInviteEmail(to: string, shopName: string, password: string): Email {
   return {
     to,

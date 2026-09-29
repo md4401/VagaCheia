@@ -8,6 +8,7 @@ import { customers } from "@/db/schema";
 import { str } from "@/lib/actions";
 import { normalizePhone } from "@/lib/format";
 import { requireOwner } from "@/modules/auth/session";
+import { logAudit } from "@/modules/audit/log";
 import { anonymizeCustomer } from "@/modules/customers/privacy";
 import { sendMessage } from "@/modules/messaging";
 import { sellPackage } from "@/modules/packages/service";
@@ -100,9 +101,10 @@ export async function cancelPackageBillingAction(form: FormData) {
 }
 
 export async function deleteCustomerAction(form: FormData) {
-  const { org } = await requireOwner();
+  const { org, user } = await requireOwner();
   const id = str(form, "id");
   await anonymizeCustomer(db, org.id, id, new Date());
+  await logAudit(db, { organizationId: org.id, userId: user.id, action: "customer.anonymized", entityType: "customer", entityId: id });
   revalidatePath("/app/customers");
   redirect("/app/customers?deleted=1");
 }

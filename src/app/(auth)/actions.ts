@@ -8,11 +8,12 @@ import { barbers, organizations, services, users } from "@/db/schema";
 import { str } from "@/lib/actions";
 import { capture } from "@/modules/analytics";
 import { hashPassword, verifyPassword } from "@/modules/auth/password";
-import { createSession, destroySession } from "@/modules/auth/session";
+import { createSession, destroySession, requireUser } from "@/modules/auth/session";
 import { ensureSubscription } from "@/modules/billing/service";
 import { sendEmail } from "@/modules/email";
-import { passwordResetEmail, welcomeEmail } from "@/modules/email/templates";
+import { passwordResetEmail, verifyEmailEmail, welcomeEmail } from "@/modules/email/templates";
 import { createResetToken, resetPassword } from "@/modules/auth/password-reset";
+import { createVerificationToken, verifyEmailToken } from "@/modules/auth/email-verification";
 import { clientIp, hitRateLimit, isRateLimited, resetRateLimit, retryMessage } from "@/modules/security/rate-limit";
 
 export async function login(form: FormData) {
@@ -93,6 +94,8 @@ export async function signup(form: FormData) {
   });
   await createSession(created.userId);
   await sendEmail(welcomeEmail(input.email, input.name, input.shopName));
+  const verifyToken = await createVerificationToken(db, created.userId);
+  await sendEmail(verifyEmailEmail(input.email, verifyToken));
   capture(`org:${created.orgId}`, "organization.signed_up", { $groups: { organization: created.orgId } });
   redirect("/app?welcome=1");
 }
@@ -100,6 +103,22 @@ export async function signup(form: FormData) {
 export async function logout() {
   await destroySession();
   redirect("/login");
+}
+
+export async function confirmEmailAction(form: FormData) {
+  const token = str(form, "token");
+  const userId = await verifyEmailToken(db, token);
+  if (!userId) redirect("/login?error=Link de confirmação inválido ou expirado");
+  redirect("/app?verified=1");
+}
+
+/** Reenvia o e-mail de confirmação para o dono logado (barbeiro não passa por aqui). */
+export async function resendVerificationAction() {
+  const { user } = await requireUser();
+  if (user.emailVerifiedAt) redirect("/app");
+  const token = await createVerificationToken(db, user.id);
+  await sendEmail(verifyEmailEmail(user.email, token));
+  redirect("/app?resent=1");
 }
 
 /** Sempre responde igual, exista ou não a conta (não revela e-mails cadastrados). */

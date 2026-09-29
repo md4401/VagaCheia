@@ -65,3 +65,34 @@ como já se faz com `price_cents`). Cobre upsell na oferta e "adicionar barba" n
 agendamento manual, sem precisar de uma tabela de junção `appointment_services`. Um
 atendimento com mais de dois serviços continua sendo um serviço "combo" normal em
 `services` (isso já funciona hoje, ex.: "Corte + Barba").
+
+## Verificação de e-mail e log de auditoria
+
+`src/modules/auth/email-verification.ts` segue o mesmo padrão de
+`password-reset.ts`: hash do token salvo no banco, valor em claro só no e-mail,
+TTL de 24h, uso único. Não bloqueia o uso do painel — só marca
+`users.email_verified_at`; um banner em `src/app/app/layout.tsx` (só para o dono,
+com link para reenviar) avisa quem ainda não confirmou.
+
+Ações sensíveis (dinheiro, dado de cliente) chamam `logAudit()`
+(`src/modules/audit/log.ts`), que nunca lança — é sempre best-effort, como as
+outras integrações. Registro fica em `audit_log`, visível em `/app/audit`
+(só dono). Novas ações sensíveis devem: (1) adicionar o caso a `AuditAction`,
+(2) chamar `logAudit()` depois da mutação principal, (3) adicionar o rótulo em
+`LABELS` na página de auditoria.
+
+## Aviso de trial acabando
+
+O banner no painel (`src/app/app/layout.tsx`) só alcança quem loga de volta.
+`sendTrialReminders()` (`src/modules/email/trial-reminder.ts`, chamado pelo
+`tick()`) manda um e-mail avisando quando faltam ≤3 dias para o trial acabar,
+usando `subscriptions.trial_reminder_sent_at` para nunca avisar duas vezes —
+mesmo padrão de "send-once" do alerta de risco de churn.
+
+## Saúde da integração de WhatsApp
+
+`whatsappLooksBroken()` (`src/modules/messaging/health.ts`) reaproveita o
+`status` já gravado em `messages` por `sendMessage()`: se as últimas tentativas
+de envio (pelo menos 2) falharam todas, um banner vermelho aparece para o dono
+em `src/app/app/layout.tsx`, linkando para `/app/settings#integracoes`. Sem
+contador novo, sem migração.

@@ -7,6 +7,7 @@ import { sendConfirmationRequests } from "@/modules/appointments/service";
 import { processDueCampaigns } from "@/modules/campaigns/engine";
 import { sendChurnRiskEmails } from "@/modules/email/churn-risk";
 import { sendDailySummaries } from "@/modules/email/daily";
+import { sendTrialReminders } from "@/modules/email/trial-reminder";
 import { sendWeeklyReports } from "@/modules/email/weekly";
 
 /**
@@ -21,8 +22,9 @@ export async function tick(db: Db, now = new Date(), opts: { organizationId?: st
   const weeklyReports = await sendWeeklyReports(db, now);
   const dailySummaries = await sendDailySummaries(db, now);
   const churnRiskEmails = await sendChurnRiskEmails(db, now);
+  const trialReminders = await sendTrialReminders(db, now);
   const housekeeping = await cleanup(db, now);
-  return { ...campaigns, confirmationRequests, weeklyReports, dailySummaries, churnRiskEmails, ...housekeeping, at: now.toISOString() };
+  return { ...campaigns, confirmationRequests, weeklyReports, dailySummaries, churnRiskEmails, trialReminders, ...housekeeping, at: now.toISOString() };
 }
 
 /** Faxina: pedidos de lista de espera vencidos, sessões/tokens/limites expirados. */

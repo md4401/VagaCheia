@@ -76,6 +76,15 @@ export const users = pgTable("users", {
   weeklyEmailEnabled: boolean("weekly_email_enabled").notNull().default(true),
   dailySummaryEnabled: boolean("daily_summary_enabled").notNull().default(false),
   notificationsSeenAt: ts("notifications_seen_at"),
+  emailVerifiedAt: ts("email_verified_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const emailVerificationTokens = pgTable("email_verification_tokens", {
+  id: text("id").primaryKey(),
+  userId: uuid("user_id").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  usedAt: ts("used_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -296,7 +305,19 @@ export const subscriptions = pgTable("subscriptions", {
   currentPeriodEnd: ts("current_period_end"),
   provider: text("provider"),
   providerSubscriptionId: text("provider_subscription_id"),
+  trialReminderSentAt: ts("trial_reminder_sent_at"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: id(),
+  organizationId: orgId(),
+  userId: uuid("user_id"),
+  action: text("action").notNull(),
+  entityType: text("entity_type").notNull(),
+  entityId: text("entity_id"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: ts("created_at").notNull().defaultNow(),
 });
 
 export const apiKeys = pgTable("api_keys", {

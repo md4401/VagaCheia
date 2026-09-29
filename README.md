@@ -49,6 +49,12 @@ recuperada, separando o que é **receita nova** do que é só **antecipação**.
 | **Benchmark entre barbearias** | Sua taxa de recuperação comparada à média (agregada, nunca por-barbearia) das outras contas do VagaCheia — ver a regra de isolamento em `CLAUDE.md`. |
 | **Feed de calendário** | Assinatura iCal somente-leitura da agenda de cada barbeiro (Google/Apple Calendar). |
 | **Horário de pico** | Preço alternativo por serviço numa faixa de horário configurável. |
+| **Verificação de e-mail** | E-mail de confirmação no cadastro (link de 24h); banner discreto no painel para quem ainda não confirmou, com reenvio. |
+| **Aviso de trial acabando** | E-mail automático quando faltam ≤3 dias para o teste grátis acabar, para quem não voltou a abrir o painel. |
+| **Paginação em Clientes** | Lista de clientes pagina de verdade no banco (50 por página), inclusive com o filtro "Sumidos". |
+| **Log de auditoria** | `/app/audit` (só dono) registra quem fez o quê em ações sensíveis: preço de serviço, exclusão de dados de cliente, cancelamento de assinatura, desativação de barbeiro, fechamento em lote de campanhas. |
+| **PWA instalável** | `manifest.json` + ícones: dá para "Adicionar à tela de início" no celular. |
+| **Alerta de integração quebrada** | Se as últimas tentativas de envio por WhatsApp falharam todas, um banner avisa o dono no painel. |
 
 ## Rodando localmente
 
@@ -122,6 +128,7 @@ src/
     ├── benchmark/            # única exceção à regra de isolamento por organization_id
     ├── locations/            # multi-unidade (opcional, nullable em barbers/services)
     ├── push/                 # notificações push do navegador (VAPID, opcional)
+    ├── audit/log.ts          # log de ações sensíveis (best-effort, nunca lança)
     ├── waitlist/ customers/ auth/ events.ts tick.ts
 db/migrations/                # SQL: fonte da verdade do schema
 ```

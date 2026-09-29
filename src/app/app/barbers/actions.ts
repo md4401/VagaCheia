@@ -11,6 +11,7 @@ import { str } from "@/lib/actions";
 import { normalizePhone } from "@/lib/format";
 import { hashPassword } from "@/modules/auth/password";
 import { requireOwner } from "@/modules/auth/session";
+import { logAudit } from "@/modules/audit/log";
 import { checkBarberLimit } from "@/modules/billing/service";
 import { sendEmail } from "@/modules/email";
 import { barberInviteEmail } from "@/modules/email/templates";
@@ -67,7 +68,7 @@ export async function updateBarberAction(form: FormData) {
 }
 
 export async function toggleBarberAction(form: FormData) {
-  const { org } = await requireOwner();
+  const { org, user } = await requireOwner();
   const id = str(form, "id");
   const [barber] = await db.select().from(barbers).where(and(eq(barbers.id, id), eq(barbers.organizationId, org.id)));
   if (!barber) return;
@@ -76,6 +77,9 @@ export async function toggleBarberAction(form: FormData) {
     if (limit) redirect(`/app/barbers?error=${encodeURIComponent(limit)}`);
   }
   await db.update(barbers).set({ active: not(barbers.active) }).where(eq(barbers.id, id));
+  if (barber.active) {
+    await logAudit(db, { organizationId: org.id, userId: user.id, action: "barber.deactivated", entityType: "barber", entityId: id, metadata: { name: barber.name } });
+  }
   revalidatePath("/app/barbers");
 }
 

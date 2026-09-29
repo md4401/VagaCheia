@@ -13,6 +13,7 @@ import {
   Scissors,
   Send,
   Settings,
+  ShieldCheck,
   Smartphone,
   Tag,
   UserCog,
@@ -37,6 +38,7 @@ const ownerItems = [
   { href: "/app/services", label: "Serviços", icon: Tag },
   { href: "/app/billing", label: "Assinatura", icon: CreditCard },
   { href: "/app/settings", label: "Configurações", icon: Settings },
+  { href: "/app/audit", label: "Auditoria", icon: ShieldCheck },
 ];
 const myAgenda = { href: "/app/me", label: "Minha agenda", icon: UserRound };
 const notifications = { href: "/app/notifications", label: "Notificações", icon: Bell };

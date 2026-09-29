@@ -5,6 +5,7 @@ import { db } from "@/db";
 import type { Plan } from "@/db/schema";
 import { str } from "@/lib/actions";
 import { requireOwner } from "@/modules/auth/session";
+import { logAudit } from "@/modules/audit/log";
 import { cancelPreapproval, createPreapproval, mercadoPagoEnabled } from "@/modules/billing/mercadopago";
 import { PLANS } from "@/modules/billing/plans";
 import { getSubscription, updateSubscription } from "@/modules/billing/service";
@@ -38,11 +39,12 @@ export async function subscribeAction(form: FormData) {
 }
 
 export async function cancelSubscriptionAction() {
-  const { org } = await requireOwner();
+  const { org, user } = await requireOwner();
   const sub = await getSubscription(db, org.id);
   if (sub?.provider === "mercadopago" && sub.providerSubscriptionId) {
     await cancelPreapproval(sub.providerSubscriptionId);
   }
   await updateSubscription(db, org.id, { status: "cancelled" });
+  await logAudit(db, { organizationId: org.id, userId: user.id, action: "subscription.cancelled", entityType: "subscription", entityId: org.id });
   redirect("/app/billing");
 }

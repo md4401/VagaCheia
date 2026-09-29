@@ -8,6 +8,7 @@ import { str } from "@/lib/actions";
 import { campaigns, openSlots } from "@/db/schema";
 import { closeSlot, runWave } from "@/modules/campaigns/engine";
 import { requireOwner } from "@/modules/auth/session";
+import { logAudit } from "@/modules/audit/log";
 
 /**
  * Reabre uma campanha "emperrada" (todas as ondas enviadas, ninguém aceitou):
@@ -33,13 +34,16 @@ export async function reopenCampaignAction(form: FormData) {
  * aceitou, vaga continua aberta) — dono desiste de recuperar aquelas vagas.
  */
 export async function closeAllStuckAction() {
-  const { org } = await requireOwner();
+  const { org, user } = await requireOwner();
   const stuck = await db
     .select({ slotId: campaigns.openSlotId })
     .from(campaigns)
     .innerJoin(openSlots, eq(openSlots.id, campaigns.openSlotId))
     .where(and(eq(campaigns.organizationId, org.id), eq(campaigns.status, "exhausted"), eq(openSlots.status, "open")));
   for (const { slotId } of stuck) await closeSlot(db, org.id, slotId);
+  if (stuck.length > 0) {
+    await logAudit(db, { organizationId: org.id, userId: user.id, action: "campaign.force_closed", entityType: "campaign", metadata: { count: stuck.length } });
+  }
   revalidatePath("/app/campaigns");
   revalidatePath("/app");
 }
