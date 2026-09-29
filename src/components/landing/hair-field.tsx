@@ -1,8 +1,12 @@
-// Fiapos de cabelo espalhados pela página inteira — caem uma vez ao carregar e
-// depois balançam devagar, até serem varridos no rodapé (ver hair-sweep.tsx).
-// Server Component: posições vêm de um gerador com seed fixa (não Math.random),
-// então o HTML é sempre o mesmo — sem risco de descompasso na hidratação.
-import type { CSSProperties } from "react";
+"use client";
+
+// Cabelo caindo de verdade: uma "chuva" de fiapos presa à janela (não à
+// página), então continua caindo o tempo todo enquanto o visitante rola —
+// nunca fica parada. Some assim que o monte no rodapé (hair-sweep.tsx) entra
+// na tela: é ali que todo esse cabelo "pousa", pronto pra vassoura empurrar
+// pra fora. Posições vêm de um gerador com seed fixa (não Math.random), então
+// o HTML do primeiro render no servidor bate com o do cliente.
+import { useEffect, useState, type CSSProperties } from "react";
 
 const STRAND_PATHS = [
   "M6 1 C -1 10, 12 18, 4 27 C -2 34, 9 40, 5 48",
@@ -22,38 +26,53 @@ function mulberry32(seed: number) {
   };
 }
 
-const STRAND_COUNT = 36;
+const STRAND_COUNT = 26;
 
 const strands = Array.from({ length: STRAND_COUNT }, (_, i) => {
-  const rand = mulberry32(1000 + i * 37);
+  const rand = mulberry32(2000 + i * 53);
   return {
     id: i,
-    left: rand() * 96 + 2, // 2%–98%
-    top: rand() * 97, // 0%–97% da altura total da página (deixa a base livre para a vassoura)
-    rotate: rand() * 70 - 35,
-    scale: 0.7 + rand() * 0.9,
-    delay: rand() * 3.5,
-    duration: 5 + rand() * 4,
-    opacity: 0.35 + rand() * 0.35,
+    left: rand() * 96 + 2, // 2%–98% da largura da janela
+    rotate: rand() * 60 - 30,
+    scale: 0.65 + rand() * 0.85,
+    delay: rand() * 9, // espalha o início — não caem todos juntos
+    duration: 7 + rand() * 6,
+    opacity: 0.3 + rand() * 0.35,
     variant: Math.floor(rand() * STRAND_PATHS.length),
     dark: rand() > 0.5,
   };
 });
 
 export function HairField() {
+  const [landed, setLanded] = useState(false);
+
+  useEffect(() => {
+    const sentinel = document.getElementById("hair-floor");
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(([entry]) => setLanded(entry.isIntersecting), {
+      rootMargin: "0px 0px -10% 0px",
+    });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+    <div
+      aria-hidden
+      className={`pointer-events-none fixed inset-0 z-20 overflow-hidden transition-opacity duration-700 ${
+        landed ? "opacity-0" : "opacity-100"
+      }`}
+    >
       {strands.map((s) => (
         <svg
           key={s.id}
           viewBox="0 0 14 50"
           width={14 * s.scale}
           height={50 * s.scale}
-          className="hair-strand absolute"
+          className="hair-rain absolute top-0"
           style={
             {
               left: `${s.left}%`,
-              top: `${s.top}%`,
               "--hair-rotate": `${s.rotate}deg`,
               "--hair-delay": `${s.delay}s`,
               "--hair-duration": `${s.duration}s`,

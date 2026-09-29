@@ -1,25 +1,34 @@
 "use client";
 
-// Final do site: a vassoura varre o cabelo que "caiu" a página inteira
-// (hair-field.tsx) — o fechamento do ritual de barbearia, bem antes do rodapé.
+// Final do site: aqui é onde todo o cabelo que "chove" pela página inteira
+// (hair-field.tsx) pousa — o monte cresce bem antes desta seção entrar na
+// tela (a chuva já some nesse momento, ver hair-field.tsx). Depois a vassoura
+// empurra tudo pra fora: o fechamento do ritual de barbearia.
 import { motion } from "framer-motion";
 
 const PILE = [
-  { left: 14, size: 30, rotate: -12 },
-  { left: 20, size: 24, rotate: 8 },
-  { left: 17, size: 34, rotate: -30 },
-  { left: 25, size: 22, rotate: 20 },
-  { left: 11, size: 26, rotate: 35 },
-  { left: 22, size: 28, rotate: -6 },
-  { left: 8, size: 20, rotate: 15 },
+  { left: 12, size: 30, rotate: -12 },
+  { left: 18, size: 22, rotate: 8 },
+  { left: 15, size: 34, rotate: -30 },
+  { left: 23, size: 20, rotate: 20 },
+  { left: 9, size: 26, rotate: 35 },
+  { left: 20, size: 26, rotate: -6 },
+  { left: 6, size: 18, rotate: 15 },
+  { left: 26, size: 28, rotate: -22 },
+  { left: 13, size: 18, rotate: 42 },
+  { left: 29, size: 22, rotate: 5 },
+  { left: 4, size: 20, rotate: -18 },
+  { left: 21, size: 16, rotate: 28 },
+  { left: 17, size: 24, rotate: -40 },
+  { left: 25, size: 16, rotate: 12 },
 ];
 
 const pileVariants = {
   resting: { x: 0, opacity: 1 },
   swept: (i: number) => ({
-    x: 340 + i * 6,
+    x: 360 + i * 6,
     opacity: 0,
-    transition: { duration: 0.7, delay: 0.15 + i * 0.05, ease: "easeIn" as const },
+    transition: { duration: 0.7, delay: 0.5 + i * 0.04, ease: "easeIn" as const },
   }),
 };
 
@@ -29,15 +38,16 @@ const pileVariants = {
 const broomVariants = {
   resting: { left: "-4%", rotate: -10 },
   swept: {
-    left: ["-4%", "62%", "50%"],
-    rotate: [-10, -16, -8],
-    transition: { duration: 1.5, times: [0, 0.75, 1], ease: "easeInOut" as const },
+    left: ["-4%", "-4%", "62%", "50%"],
+    rotate: [-10, -10, -16, -8],
+    transition: { duration: 1.9, times: [0, 0.25, 0.9, 1], ease: "easeInOut" as const },
   },
 };
 
 export function HairSweep() {
   return (
     <motion.div
+      id="hair-floor"
       initial="resting"
       whileInView="swept"
       viewport={{ once: true, margin: "-15% 0px" }}

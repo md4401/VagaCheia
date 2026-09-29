@@ -69,26 +69,22 @@ body {
   }
 }
 
-/* Fiapos de cabelo caindo pela landing page (src/components/landing/hair-field.tsx):
-   caem em queda livre uma vez ao entrar, depois balançam devagar no lugar — até
-   serem varridos no rodapé (hair-sweep.tsx). */
-@keyframes hair-fall-in {
-  from { transform: translateY(-40px) rotate(var(--hair-rotate, 0deg)); opacity: 0; }
-  to { transform: translateY(0) rotate(var(--hair-rotate, 0deg)); opacity: var(--hair-opacity, 0.6); }
+/* Cabelo caindo de verdade pela landing page (src/components/landing/hair-field.tsx):
+   chuva contínua de fiapos, presa à janela (position: fixed) — cai o tempo
+   todo enquanto rola a página, até o rodapé entrar na tela, quando some (o
+   cabelo "pousou" no monte que a vassoura varre em hair-sweep.tsx). */
+@keyframes hair-rain-fall {
+  from { transform: translateY(-15vh) rotate(var(--hair-rotate, 0deg)); }
+  to { transform: translateY(115vh) rotate(calc(var(--hair-rotate, 0deg) + 30deg)); }
 }
-@keyframes hair-sway {
-  0%, 100% { transform: translateY(0) rotate(var(--hair-rotate, 0deg)); }
-  50% { transform: translateY(6px) rotate(calc(var(--hair-rotate, 0deg) + 4deg)); }
-}
-.hair-strand {
-  animation:
-    hair-fall-in 1.1s ease-out var(--hair-delay, 0s) both,
-    hair-sway var(--hair-duration, 7s) ease-in-out calc(var(--hair-delay, 0s) + 1.1s) infinite;
+.hair-rain {
+  animation: hair-rain-fall var(--hair-duration, 9s) linear var(--hair-delay, 0s) infinite;
+  opacity: var(--hair-opacity, 0.55);
 }
 @media (prefers-reduced-motion: reduce) {
-  .hair-strand {
+  .hair-rain {
     animation: none;
-    opacity: var(--hair-opacity, 0.6);
+    opacity: 0;
   }
 }
 
