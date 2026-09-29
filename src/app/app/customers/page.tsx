@@ -27,7 +27,7 @@ type Row = {
 const PAGE_SIZE = 50;
 
 const SORTS: Record<string, ReturnType<typeof sql>> = {
-  name: sql`c.name ASC`,
+  name: sql`name ASC`,
   visits: sql`visits DESC NULLS LAST`,
   last_visit: sql`last_visit DESC NULLS LAST`,
   median_gap: sql`median_gap ASC NULLS LAST`,
