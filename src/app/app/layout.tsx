@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { requireUser } from "@/modules/auth/session";
 import { isEntitled, trialDaysLeft } from "@/modules/billing/plans";
 import { getSubscription } from "@/modules/billing/service";
+import { unreadNotificationCount } from "@/modules/notifications/service";
 
 export default async function AppLayout({ children }: LayoutProps<"/app">) {
   const { user, org } = await requireUser();
@@ -15,7 +16,8 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
   const now = new Date();
   const paused = !isEntitled(sub, now);
   const trialLeft = sub && sub.status !== "active" && sub.trialEndsAt > now ? trialDaysLeft(sub, now) : null;
-  const navProps = { role: user.role, hasBarber: Boolean(user.barberId), showDevInbox: devInboxEnabled() };
+  const unreadCount = await unreadNotificationCount(db, org.id, user.barberId, user.notificationsSeenAt);
+  const navProps = { role: user.role, hasBarber: Boolean(user.barberId), showDevInbox: devInboxEnabled(), unreadCount };
   const roleLabel = user.role === "barber" ? "Barbeiro" : "Dono(a)";
 
   return (

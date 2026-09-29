@@ -26,7 +26,7 @@ export default async function PortalPage({ params, searchParams }: PageProps<"/c
   const now = new Date();
   const data = await getPortal(db, token, now);
   if (!data) notFound();
-  const { customer, org, upcoming, history, onWaitlist } = data;
+  const { customer, org, upcoming, history, onWaitlist, activePackage } = data;
   const tz = org.timezone;
   const list = tab === "proximos" ? upcoming : history;
 
@@ -45,6 +45,17 @@ export default async function PortalPage({ params, searchParams }: PageProps<"/c
           {sp.consent && <Alert tone="green">Preferência de avisos atualizada.</Alert>}
           {sp.waitlisted && <Alert tone="green">Combinado! Você tem prioridade se abrir uma vaga nos próximos 7 dias.</Alert>}
         </div>
+
+        {activePackage && (
+          <div className="mb-5 rounded-xl border border-slate-200 p-4 text-sm">
+            <p className="font-semibold text-slate-900">
+              {activePackage.totalCuts - activePackage.usedCuts} de {activePackage.totalCuts} cortes restantes
+            </p>
+            {activePackage.expiresAt && (
+              <p className="mt-0.5 text-xs text-slate-500">Vale até {formatDayLabel(activePackage.expiresAt, tz, now)}</p>
+            )}
+          </div>
+        )}
 
         {(org.contactPhone || org.address) && (
           <div className="mb-5 space-y-1.5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">

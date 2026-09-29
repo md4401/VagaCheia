@@ -10,6 +10,8 @@ import { normalizePhone } from "@/lib/format";
 import { requireOwner } from "@/modules/auth/session";
 import { anonymizeCustomer } from "@/modules/customers/privacy";
 import { sendMessage } from "@/modules/messaging";
+import { sellPackage } from "@/modules/packages/service";
+import { parseDateKey, zonedTime } from "@/lib/time";
 
 export async function updateCustomerAction(form: FormData) {
   const { org } = await requireOwner();
@@ -48,6 +50,22 @@ export async function sendManualMessageAction(form: FormData) {
   });
   revalidatePath(`/app/customers/${id}`);
   redirect(`/app/customers/${id}?sent=1`);
+}
+
+export async function sellPackageAction(form: FormData) {
+  const { org } = await requireOwner();
+  const id = str(form, "id");
+  const totalCuts = Math.round(Number(str(form, "totalCuts")));
+  const priceCents = Math.round(Number(str(form, "price").replace(",", ".")) * 100);
+  if (!(totalCuts > 0) || !(priceCents >= 0)) {
+    redirect(`/app/customers/${id}?error=Informe uma quantidade de cortes (>0) e um preço válidos`);
+  }
+  const expiresRaw = str(form, "expiresAt");
+  const expiresDay = expiresRaw ? parseDateKey(expiresRaw) : null;
+  const expiresAt = expiresDay ? zonedTime(expiresDay.year, expiresDay.month, expiresDay.day, 23, 59, org.timezone) : null;
+  await sellPackage(db, org.id, { customerId: id, totalCuts, priceCents, expiresAt });
+  revalidatePath(`/app/customers/${id}`);
+  redirect(`/app/customers/${id}?packageSold=1`);
 }
 
 export async function deleteCustomerAction(form: FormData) {

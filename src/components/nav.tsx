@@ -2,6 +2,7 @@
 
 import {
   BarChart3,
+  Bell,
   CalendarDays,
   Clock,
   CreditCard,
@@ -38,12 +39,13 @@ const ownerItems = [
   { href: "/app/settings", label: "Configurações", icon: Settings },
 ];
 const myAgenda = { href: "/app/me", label: "Minha agenda", icon: UserRound };
+const notifications = { href: "/app/notifications", label: "Notificações", icon: Bell };
 const devInbox = { href: "/dev/inbox", label: "WhatsApp (simulador)", icon: Smartphone };
 
-type NavProps = { role: "owner" | "barber"; hasBarber: boolean; showDevInbox: boolean };
+type NavProps = { role: "owner" | "barber"; hasBarber: boolean; showDevInbox: boolean; unreadCount?: number };
 
 function useNavItems({ role, hasBarber, showDevInbox }: NavProps) {
-  const items = role === "barber" ? [myAgenda] : hasBarber ? [ownerItems[0], myAgenda, ...ownerItems.slice(1)] : ownerItems;
+  const items = role === "barber" ? [myAgenda, notifications] : hasBarber ? [ownerItems[0], myAgenda, notifications, ...ownerItems.slice(1)] : [ownerItems[0], notifications, ...ownerItems.slice(1)];
   return showDevInbox ? [...items, devInbox] : items;
 }
 
@@ -52,19 +54,23 @@ function useActive(href: string) {
   return href === "/app" ? pathname === "/app" : pathname.startsWith(href);
 }
 
+function badgeFor(href: string, unreadCount: number) {
+  return href === "/app/notifications" && unreadCount > 0 ? (unreadCount > 9 ? "9+" : String(unreadCount)) : null;
+}
+
 /** Barra lateral completa — desktop (lg+). */
 export function Nav(props: NavProps) {
   const items = useNavItems(props);
   return (
     <nav className="flex flex-col gap-1 px-3">
       {items.map(({ href, label, icon: Icon }) => (
-        <NavLink key={href} href={href} label={label} icon={Icon} />
+        <NavLink key={href} href={href} label={label} icon={Icon} badge={badgeFor(href, props.unreadCount ?? 0)} />
       ))}
     </nav>
   );
 }
 
-function NavLink({ href, label, icon: Icon }: { href: string; label: string; icon: typeof LayoutDashboard }) {
+function NavLink({ href, label, icon: Icon, badge }: { href: string; label: string; icon: typeof LayoutDashboard; badge?: string | null }) {
   const active = useActive(href);
   return (
     <Link
@@ -77,6 +83,7 @@ function NavLink({ href, label, icon: Icon }: { href: string; label: string; ico
     >
       <Icon className="size-4 shrink-0" />
       {label}
+      {badge && <span className="ml-auto rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">{badge}</span>}
     </Link>
   );
 }
@@ -87,13 +94,13 @@ export function NavRail(props: NavProps) {
   return (
     <nav className="flex flex-col items-center gap-1 px-2">
       {items.map(({ href, label, icon: Icon }) => (
-        <RailLink key={href} href={href} label={label} icon={Icon} />
+        <RailLink key={href} href={href} label={label} icon={Icon} badge={badgeFor(href, props.unreadCount ?? 0)} />
       ))}
     </nav>
   );
 }
 
-function RailLink({ href, label, icon: Icon }: { href: string; label: string; icon: typeof LayoutDashboard }) {
+function RailLink({ href, label, icon: Icon, badge }: { href: string; label: string; icon: typeof LayoutDashboard; badge?: string | null }) {
   const active = useActive(href);
   return (
     <Link
@@ -102,11 +109,16 @@ function RailLink({ href, label, icon: Icon }: { href: string; label: string; ic
       aria-label={label}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex size-11 items-center justify-center rounded-lg transition-colors",
+        "relative flex size-11 items-center justify-center rounded-lg transition-colors",
         active ? "bg-white/10 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white",
       )}
     >
       <Icon className="size-5" />
+      {badge && (
+        <span className="absolute right-1.5 top-1.5 flex size-3.5 items-center justify-center rounded-full bg-blue-600 text-[8px] font-semibold text-white">
+          {badge}
+        </span>
+      )}
     </Link>
   );
 }
@@ -194,7 +206,7 @@ export function MobileNav(
 
         <nav className="mt-2 flex flex-1 flex-col gap-1 overflow-y-auto px-3">
           {items.map(({ href, label, icon: Icon }) => (
-            <NavLink key={href} href={href} label={label} icon={Icon} />
+            <NavLink key={href} href={href} label={label} icon={Icon} badge={badgeFor(href, props.unreadCount ?? 0)} />
           ))}
         </nav>
 

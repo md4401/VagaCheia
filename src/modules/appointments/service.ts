@@ -13,6 +13,7 @@ import { MIN_LEAD_MIN } from "@/modules/ranking/waves";
 import { resolveServicePrice } from "@/modules/appointments/pricing";
 import { portalUrl } from "@/lib/urls";
 import { requestReview } from "@/modules/reviews/service";
+import { consumePackageCredit } from "@/modules/packages/service";
 import { hasConflict } from "@/modules/slots";
 
 export class DomainError extends Error {}
@@ -192,7 +193,10 @@ export async function setAppointmentOutcome(
     .returning();
   if (appt) {
     await emit(db, organizationId, outcome === "completed" ? "appointment.completed" : "appointment.no_show", { appointmentId });
-    if (outcome === "completed" && appt.customerId) await requestReview(db, organizationId, appt.id);
+    if (outcome === "completed" && appt.customerId) {
+      await requestReview(db, organizationId, appt.id);
+      await consumePackageCredit(db, appt.customerId);
+    }
   }
   return appt ?? null;
 }

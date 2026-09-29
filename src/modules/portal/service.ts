@@ -7,6 +7,7 @@ import { cancelAppointment, DomainError, rescheduleAppointment } from "@/modules
 import { emit } from "@/modules/events";
 import { parseDateKey, zonedTime } from "@/lib/time";
 import { addDefaultWaitlist } from "@/modules/waitlist/service";
+import { packageSummary } from "@/modules/packages/service";
 
 export async function getPortal(db: Db, token: string, now = new Date()) {
   const [row] = await db
@@ -48,7 +49,8 @@ export async function getPortal(db: Db, token: string, now = new Date()) {
       ),
     )
     .limit(1);
-  return { ...row, upcoming, history, onWaitlist: Boolean(onWaitlist) };
+  const pkg = await packageSummary(db, row.customer.id, now);
+  return { ...row, upcoming, history, onWaitlist: Boolean(onWaitlist), activePackage: pkg.active };
 }
 
 /** Cliente pede para ser avisado se abrir qualquer horário nos próximos 7 dias. */

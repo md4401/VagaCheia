@@ -11,7 +11,8 @@ import { appointments, barbers, customers, offers, services } from "@/db/schema"
 import { formatPhone, percent } from "@/lib/format";
 import { formatDayLabel, formatTime } from "@/lib/time";
 import { requireOwner } from "@/modules/auth/session";
-import { deleteCustomerAction, sendManualMessageAction, updateCustomerAction } from "./actions";
+import { packageSummary } from "@/modules/packages/service";
+import { deleteCustomerAction, sellPackageAction, sendManualMessageAction, updateCustomerAction } from "./actions";
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/app/customers/[id]">) {
   const { org } = await requireOwner();
@@ -86,6 +87,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
 
   const appUrl = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   const portalLink = `${appUrl}/c/${customer.portalToken}`;
+  const pkg = await packageSummary(db, id, now);
 
   return (
     <>
@@ -102,6 +104,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       {typeof sp.error === "string" && <div className="mb-4"><Alert>{sp.error}</Alert></div>}
       {typeof sp.saved === "string" && <div className="mb-4"><Alert tone="green">Cliente atualizado.</Alert></div>}
       {typeof sp.sent === "string" && <div className="mb-4"><Alert tone="green">Mensagem enviada.</Alert></div>}
+      {typeof sp.packageSold === "string" && <div className="mb-4"><Alert tone="green">Pacote registrado.</Alert></div>}
 
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
@@ -210,6 +213,42 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               <Textarea name="text" required rows={3} placeholder="Escreva a mensagem…" />
               <SubmitButton size="sm" variant="secondary" pendingText="Enviando…">Enviar</SubmitButton>
             </form>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Pacote de cortes"
+              subtitle="Controle de uso só — a cobrança é feita por fora, como num atendimento avulso"
+            />
+            <div className="space-y-4 p-5">
+              {pkg.active ? (
+                <div>
+                  <p className="text-2xl font-semibold">
+                    <span className="tabular">{pkg.active.totalCuts - pkg.active.usedCuts}</span>
+                    <span className="text-sm font-normal text-slate-500"> de {pkg.active.totalCuts} restantes</span>
+                  </p>
+                  {pkg.active.expiresAt && (
+                    <p className="mt-1 text-xs text-slate-500">Vale até {formatDayLabel(pkg.active.expiresAt, tz, now)}</p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">Sem pacote ativo no momento.</p>
+              )}
+              <form action={sellPackageAction} className="space-y-3 border-t border-slate-100 pt-4">
+                <input type="hidden" name="id" value={customer.id} />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Cortes"><Input name="totalCuts" type="number" min={1} defaultValue={4} required /></Field>
+                  <Field label="Preço total (R$)"><Input name="price" inputMode="decimal" required /></Field>
+                </div>
+                <Field label="Válido até" hint="Opcional"><Input name="expiresAt" type="date" /></Field>
+                <SubmitButton size="sm" variant="secondary" pendingText="Registrando…">Registrar novo pacote</SubmitButton>
+              </form>
+              {pkg.history.length > 0 && (
+                <div className="border-t border-slate-100 pt-3 text-xs text-slate-500">
+                  {pkg.history.length} {pkg.history.length === 1 ? "pacote registrado" : "pacotes registrados"} ao todo
+                </div>
+              )}
+            </div>
           </Card>
 
           <Card>

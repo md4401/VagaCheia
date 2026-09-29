@@ -73,6 +73,7 @@ export const users = pgTable("users", {
   photoUrl: text("photo_url"),
   weeklyEmailEnabled: boolean("weekly_email_enabled").notNull().default(true),
   dailySummaryEnabled: boolean("daily_summary_enabled").notNull().default(false),
+  notificationsSeenAt: ts("notifications_seen_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -152,6 +153,17 @@ export const reviews = pgTable("reviews", {
   comment: text("comment"),
   requestedAt: ts("requested_at").notNull().defaultNow(),
   submittedAt: ts("submitted_at"),
+});
+
+export const customerPackages = pgTable("customer_packages", {
+  id: id(),
+  organizationId: orgId(),
+  customerId: uuid("customer_id").notNull(),
+  totalCuts: integer("total_cuts").notNull(),
+  usedCuts: integer("used_cuts").notNull().default(0),
+  priceCents: integer("price_cents").notNull(),
+  purchasedAt: ts("purchased_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at"),
 });
 
 export const openSlots = pgTable("open_slots", {
